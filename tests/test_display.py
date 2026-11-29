@@ -107,8 +107,8 @@ class UiPresentationTests(unittest.TestCase):
     def setUpClass(cls):
         try:
             import tkinter as tk
-            import ui
-            cls.tk, cls.ui = tk, ui
+            import ui, ui_theme
+            cls.tk, cls.ui, cls.ui_theme = tk, ui, ui_theme
         except ImportError as error:
             raise unittest.SkipTest(str(error))
 
@@ -130,7 +130,7 @@ class UiPresentationTests(unittest.TestCase):
                   'items': [{'status': 'failed', 'path': 'file.txt',
                              'message': str(PermissionError(13, 'Denied', path))}]}
         for language in ['lt', 'en']:
-            with patch.object(self.ui, '_language', language):
+            with patch.object(self.ui_theme, '_language', language):
                 self.assertIn(display_path(path), self.ui.T('Kelias: ' + path))
                 details = Mock()
                 app = types.SimpleNamespace(history_selection=lambda: (report, None), history_detail=details)

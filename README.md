@@ -1,4 +1,4 @@
-# BackUp Studio 2.8.0
+# BackUp Studio 2.9.0
 
 Darbalaukio programa failų kopijavimui, palyginimui, atkūrimui ir kopijos valymui.
 Sukurta pateiktos Python programos pagrindu, su lietuviška ir angliška grafine sąsaja ir
@@ -13,7 +13,33 @@ atsisiųskite **BackUp_Studio_Windows_x64.zip**, išskleiskite visą ZIP ir pale
 esamos kopijos išlieka (`%LOCALAPPDATA%\BackUpStudio`), todėl naują versiją galima
 išskleisti į naują aplanką, o seną aplanką – ištrinti.
 
-## Kas pasikeitė 2.8.0
+## Kas pasikeitė 2.9.0
+
+- **Kopijos vientisumo patikra.** Kopijavimo skiltyje mygtukas „Tikrinti kopijos
+  vientisumą“ perskaito visą atsarginę kopiją ir palygina failus su ankstesnių
+  patikrų SHA-256 sumomis. Jei turinys pasikeitė, nors dydis ir laiko žymos tie
+  patys (disko ar perkėlimo gedimas), failas parodomas kaip pažeistas. Kitos
+  patikros metu jis bus rodomas kaip pakeistas, todėl jį galima vėl nukopijuoti iš
+  šaltinio. Atskirai nurodomi failai, kurie iš kopijos dingo, buvo įprastai
+  pakeisti arba dar neturi įrašo indekse. Kopija tik skaitoma; rezultatas įrašomas
+  į veiksmų istoriją („Kopijos patikra“). Indeksą sukuria „Pilna patikra“.
+- **Priminimas apie seną kopiją.** Paleidus programą, jei pasirinktų aplankų kopija
+  neatnaujinta ilgiau nei nurodyta, būsenos eilutėje rodoma, pvz., „Paskutinė
+  sėkminga kopija: 2026-11-06 (prieš 23 d.)“. Kopija laikoma atnaujinta po
+  sėkmingo kopijavimo arba patikros, kurioje neliko ką kopijuoti. Riba keičiama
+  Nustatymuose („Priminimas apie kopiją“, numatyta 7 d., 0 – išjungta).
+- **Ryškus vaizdas keliuose ekranuose.** Programa naudoja Windows *per-monitor v2*
+  DPI režimą: perkėlus langą į kito mastelio ekraną (pvz., 100 % ir 150 %), sąsaja
+  perpiešiama naujo mastelio dydžiais, o ne ištempiama ir sulieta. Palyginimas,
+  žymos ir būsena išlieka; perpiešiama, kai baigiasi vykdoma operacija ir uždaryti
+  dialogai.
+- Visi pranešimai, įskaitant aplankų ir operacijų etapų klaidas, verčiami į anglų
+  kalbą; naujas testas tikrina, kad nė vienas lietuviškas pranešimas neliktų be vertimo.
+- Kodo struktūra: sąsaja padalyta į modulius (`ui_theme`, `ui_dialogs`,
+  `ui_filelist`, `ui_settings`, `ui_history`), pakete esančių modulių sąrašas
+  laikomas vienoje vietoje (`packaging/versioning.py`).
+
+## Ankstesni 2.8.0 pakeitimai
 
 - Naujas **medžio rodinys**: mygtukas „▸ Medžio rodinys“ virš failų sąrašo
   sugrupuoja skirtumus pagal aplankus („☰ Sąrašo rodinys“ grąžina įprastą sąrašą).
@@ -175,7 +201,7 @@ katalogams pašalinti archyvo nereikia.
   Jei liko nearchyvuotų failų, istorija paaiškina, kodėl katalogas paliktas.
 
 Atnaujinimas: išskleiskite visą naują ZIP į atskirą aplanką. Paleidus sąsajos
-apačioje turi būti **2.8.0**. Esami nustatymai ir kopijos išlieka. Ta pati versija
+apačioje turi būti **2.9.0**. Esami nustatymai ir kopijos išlieka. Ta pati versija
 rodoma ir BackUpStudio.exe failo „Properties → Details“ skiltyje.
 
 ## Paleidimas „Windows“
@@ -401,8 +427,8 @@ Automatizuoti testai kuria ir pašalina tik savo laikinus bandomuosius failus:
 py -3 -m unittest discover -s tests -v
 ```
 
-2.8.0 versija patikrinta Windows 11 kompiuteryje (Python 3.15): iš 171 testo
-168 praėjo, 3 praleisti: du simbolinėms nuorodoms kurti reikia administratoriaus
+2.9.0 versija patikrinta Windows 11 kompiuteryje (Python 3.15): iš 201 testo
+198 praėjo, 3 praleisti: du simbolinėms nuorodoms kurti reikia administratoriaus
 teisių, vienas skirtas ne Windows sistemai. Testai naudoja laikinus
 failus. Failų operacijų testai apima palyginimą, išimtis, abu atkūrimo režimus, pasirinktų
 failų vykdymą, saugų valymą, versijas, klaidas, disko vietą, pasikeitusį turinį ir
@@ -412,5 +438,6 @@ failų apsaugos, neaktyvių mygtukų kontrasto bei būsenų persijungimo testai.
 GUI patikros papildytos trijų skilčių vienodo aukščio, piktogramų ir pelės
 paspaudimų abiejose lentelėse scenarijais. 2.7.0 testai apima ir senų versijų valymą,
 „Read-only“ OneDrive katalogų šalinimą bei dydžių pritaikymą ekrano masteliui;
-2.8.0 – medžio rodinį, aiškių skirtumų tikrinimą kopijuojant ir paketo versijas.
+2.8.0 – medžio rodinį, aiškių skirtumų tikrinimą kopijuojant ir paketo versijas;
+2.9.0 – kopijos vientisumo patikrą, priminimą apie seną kopiją, DPI pasikeitimą ir vertimų aprėptį.
 Paruoštas EXE paketas naudotas kopijavimui, atkūrimui ir valymui su OneDrive aplankais.

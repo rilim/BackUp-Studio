@@ -53,6 +53,12 @@ class PackagingVersionTests(unittest.TestCase):
         self.assertEqual(fixed[2:6], ((3 << 16) | 12, 5 << 16, (3 << 16) | 12, 5 << 16))
         self.assertIn("3.12.5.0".encode("utf-16-le"), data)
 
+    def test_every_application_module_is_packaged(self):
+        source = PACKAGING.parent
+        modules = {path.name for path in source.glob("*.py")}
+        self.assertEqual(set(self.versioning.APP_MODULES), modules)
+        self.assertEqual(len(self.versioning.APP_MODULES), len(set(self.versioning.APP_MODULES)))
+
     def test_self_test_minimum_is_not_above_suite_size(self):
         import portable_bootstrap
         suite = unittest.defaultTestLoader.discover(str(Path(__file__).resolve().parent))

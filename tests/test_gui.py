@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 try:
     import tkinter as tk
     import ui
+    import ui_theme
     from ui import BackupApp
 except ImportError:
     tk = None
@@ -520,9 +521,9 @@ class GuiFlowTests(unittest.TestCase):
         self.app.theme_var.set('dark')
         self.app.save_preferences()
         style = ui.ttk.Style(self.window)
-        self.assertEqual(style.lookup('TSpinbox', 'arrowcolor'), ui.INK)
-        self.assertEqual(style.lookup('TSpinbox', 'arrowcolor', ('active',)), ui.TEAL)
-        self.assertEqual(style.lookup('TSpinbox', 'arrowcolor', ('disabled',)), ui.DISABLED_FG)
+        self.assertEqual(style.lookup('TSpinbox', 'arrowcolor'), ui_theme.INK)
+        self.assertEqual(style.lookup('TSpinbox', 'arrowcolor', ('active',)), ui_theme.TEAL)
+        self.assertEqual(style.lookup('TSpinbox', 'arrowcolor', ('disabled',)), ui_theme.DISABLED_FG)
 
     def test_settings_save_stays_visible_on_small_window(self):
         self.window.geometry('1100x760')
@@ -546,10 +547,10 @@ class GuiFlowTests(unittest.TestCase):
 
     def assert_disabled_button(self, widget):
         self.assertEqual(widget.cget('state'), 'disabled')
-        self.assertEqual(widget.cget('bg'), ui.DISABLED_BG)
-        self.assertEqual(widget.cget('disabledforeground'), ui.DISABLED_FG)
-        self.assertEqual(widget.cget('highlightbackground'), ui.DISABLED_BORDER)
-        self.assertEqual(widget.cget('activebackground'), ui.DISABLED_BG)
+        self.assertEqual(widget.cget('bg'), ui_theme.DISABLED_BG)
+        self.assertEqual(widget.cget('disabledforeground'), ui_theme.DISABLED_FG)
+        self.assertEqual(widget.cget('highlightbackground'), ui_theme.DISABLED_BORDER)
+        self.assertEqual(widget.cget('activebackground'), ui_theme.DISABLED_BG)
         self.assertEqual(widget.cget('cursor'), 'arrow')
         self.assertGreater(int(widget.cget('highlightthickness')), 0)
 
@@ -576,8 +577,8 @@ class GuiFlowTests(unittest.TestCase):
                 self.app.execute_button.event_generate('<Leave>')
                 self.scan()
                 self.assertEqual(self.app.execute_button.cget('state'), 'normal')
-                self.assertEqual(self.app.execute_button.cget('bg'), ui.TEAL)
-                self.assertEqual(self.app.execute_button.cget('fg'), ui.ON_ACCENT)
+                self.assertEqual(self.app.execute_button.cget('bg'), ui_theme.TEAL)
+                self.assertEqual(self.app.execute_button.cget('fg'), ui_theme.ON_ACCENT)
                 self.assertEqual(self.app.execute_button.cget('cursor'), 'hand2')
                 nav_colors = {key: {option: nav.cget(option) for option in ('bg', 'fg', 'highlightbackground')}
                               for key, nav in self.app.nav_buttons.items()}
@@ -594,10 +595,10 @@ class GuiFlowTests(unittest.TestCase):
                         nav.invoke()
                         navigate.assert_not_called()
                 self.assertEqual(self.app.cancel_button.cget('state'), 'normal')
-                self.assertEqual(self.app.cancel_button.cget('bg'), ui.WHITE)
+                self.assertEqual(self.app.cancel_button.cget('bg'), ui_theme.WHITE)
                 self.app.set_busy(False)
-                self.assertEqual(self.app.scan_button.cget('bg'), ui.TEAL)
-                self.assertEqual(self.app.nav_buttons['sync'].cget('bg'), ui.NAV_ACTIVE)
+                self.assertEqual(self.app.scan_button.cget('bg'), ui_theme.TEAL)
+                self.assertEqual(self.app.nav_buttons['sync'].cget('bg'), ui_theme.NAV_ACTIVE)
                 for key, nav in self.app.nav_buttons.items():
                     self.assertEqual(nav.cget('state'), 'normal')
                     for option, color in nav_colors[key].items():
@@ -617,13 +618,13 @@ class GuiFlowTests(unittest.TestCase):
                                state='disabled')
             try:
                 self.assert_disabled_button(widget)
-                ratio = (luminance(ui.DISABLED_FG) + .05) / (luminance(ui.DISABLED_BG) + .05)
+                ratio = (luminance(ui_theme.DISABLED_FG) + .05) / (luminance(ui_theme.DISABLED_BG) + .05)
                 self.assertGreaterEqual(max(ratio, 1 / ratio), 4.5)
                 widget.invoke()
                 self.assertIn('state', widget.configure())
                 self.assertEqual(widget.configure('state')[-1], 'disabled')
                 widget.config({'text': 'Updated', 'state': 'normal'})
-                self.assertEqual(widget.cget('bg'), ui.TEAL)
+                self.assertEqual(widget.cget('bg'), ui_theme.TEAL)
                 widget['state'] = 'disabled'
                 self.assert_disabled_button(widget)
             finally:

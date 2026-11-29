@@ -1,4 +1,4 @@
-# BackUp Studio 2.8.0
+# BackUp Studio 2.9.0
 
 A local Windows app for comparing folders, backing up selected files, restoring them and cleaning up the backup.
 
@@ -11,7 +11,32 @@ download **BackUp_Studio_Windows_x64.zip**, extract the whole ZIP and run
 and existing backups are kept in `%LOCALAPPDATA%\BackUpStudio`, so you can extract a
 new version into a new folder and delete the old folder.
 
-## Changes in 2.8.0
+## Changes in 2.9.0
+
+- **Backup integrity check.** On the Backup page, "Verify backup integrity" reads the
+  whole backup and compares each file with the SHA-256 sums of earlier scans. If the
+  content changed although size and timestamps are the same (disk or transfer fault),
+  the file is reported as corrupted; the next scan shows it as changed so it can be
+  copied from the source again. Files that disappeared from the backup, were changed
+  in the usual way or are not indexed yet are listed separately. The backup is only
+  read; the result is recorded in the activity history ("Backup verification"). A
+  Full scan creates the index.
+- **Stale backup reminder.** On start-up, when the backup of the selected folders has
+  not been updated for longer than the limit, the status line shows e.g. "Last
+  successful backup: 2026-11-06 (23 days ago)". A backup counts as updated after a
+  successful backup or a scan with nothing left to copy. Set the limit in Settings
+  ("Backup reminder", default 7 days, 0 = off).
+- **Sharp on every monitor.** The app uses Windows *per-monitor v2* DPI awareness:
+  moving the window to a monitor with another scale (e.g. 100 % and 150 %) redraws it
+  at the new size instead of stretching and blurring it. The comparison, selection and
+  status are kept; the redraw waits for running work and open dialogs.
+- Every message, including folder and operation-stage errors, is translated to
+  English; a new test makes sure no Lithuanian message is left untranslated.
+- Code structure: the interface is split into modules (`ui_theme`, `ui_dialogs`,
+  `ui_filelist`, `ui_settings`, `ui_history`) and the packaged module list lives in one
+  place (`packaging/versioning.py`).
+
+## Previous changes in 2.8.0
 
 - New **folder tree view**: the "▸ Folder tree" button above the file list groups the
   differences by folder ("☰ List view" returns to the flat list). Each folder shows how
@@ -161,7 +186,7 @@ stage and path; exported logs include system error codes. Failed archiving expla
 why a parent folder was kept.
 
 Extract the complete new ZIP into a separate folder. The app should display
-**2.8.0**. Settings and existing backups are preserved. The same version appears
+**2.9.0**. Settings and existing backups are preserved. The same version appears
 in BackUpStudio.exe under Properties → Details.
 
 ## Start without installing Python
@@ -208,7 +233,7 @@ package passed `--self-test` on Windows 11.
 
 The test suite covers file operations, paths, GUI logic, hash cache behavior,
 old version cleanup, read-only OneDrive folders and display scaling. On Windows 11
-(Python 3.15) 168 of 171 tests pass; 3 are skipped (two need privileges to create
+(Python 3.15) 198 of 201 tests pass; 3 are skipped (two need privileges to create
 symbolic links, one emulates a non-Windows system).
 
 For complete details, see `Naudojimo_instrukcija.md` (Lithuanian). Source users can run `python main.py` with Python 3.10+ and Tkinter; the Windows EXE package includes its own runtime.

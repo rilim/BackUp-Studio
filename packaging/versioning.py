@@ -15,8 +15,14 @@ if str(SOURCE) not in sys.path:
     sys.path.insert(0, str(SOURCE))
 from config import APP_VERSION  # noqa: E402
 
+# Application modules copied into _internal/app. Every top-level *.py of the
+# source tree must be listed (tests/test_packaging.py checks this).
+APP_MODULES = ("main.py", "config.py", "utils.py", "path_utils.py", "i18n.py", "file_ops.py",
+               "retention.py", "integrity.py", "backup_state.py", "dpi.py", "file_icons.py",
+               "ui.py", "ui_theme.py", "ui_dialogs.py", "ui_filelist.py", "ui_settings.py", "ui_history.py")
+
 # Increase for every published ZIP, also when APP_VERSION stays the same.
-PACKAGE_REVISION = 16
+PACKAGE_REVISION = 17
 
 
 def version_numbers(version: str = APP_VERSION) -> tuple[int, int, int, int]:

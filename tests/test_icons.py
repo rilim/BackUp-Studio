@@ -9,7 +9,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import file_icons
 from file_icons import file_type, icon_rgba, png_bytes, FileIcons, COLORS, TYPE_COLUMN
 import ui
-from ui import checkbox_hit
+import ui_theme
+from ui_filelist import checkbox_hit
 
 MARKS = ('☐', '☑', '▣', '—')
 
@@ -88,14 +89,14 @@ class IconTests(unittest.TestCase):
             identify_column=lambda x: '#0' if x < 72 else '#1',
             identify_row=lambda y: 'file' if 30 < y < 68 else '',
             bbox=lambda row, column: (2, 30, 72, 38))
-        with patch.object(ui, 'SCALE', 1.0):
+        with patch.object(ui_theme, 'SCALE', 1.0):
             for x, y, expected in [(8, 40, False), (19, 40, True), (45, 40, False), (100, 40, False),
                                     (8, 12, False), (8, 90, False)]:
                 self.assertEqual(checkbox_hit(tree, SimpleNamespace(x=x, y=y)), expected)
             tree.bbox = lambda row, column: (-25, 30, 72, 38)
             self.assertTrue(checkbox_hit(tree, SimpleNamespace(x=5, y=40)))
             self.assertFalse(checkbox_hit(tree, SimpleNamespace(x=15, y=40)))
-        with patch.object(ui, 'SCALE', 1.5):
+        with patch.object(ui_theme, 'SCALE', 1.5):
             tree.bbox = lambda row, column: (2, 30, 72, 38)
             # At 150 % the checkbox is drawn 1.5 times wider: x=46 is still on it.
             self.assertTrue(checkbox_hit(tree, SimpleNamespace(x=46, y=40)))

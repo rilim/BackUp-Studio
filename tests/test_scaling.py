@@ -9,12 +9,13 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import ui
+import ui_theme
 from main import create_demo
 
 
 class ScaleHelperTests(unittest.TestCase):
     def tearDown(self):
-        ui.SCALE = 1.0
+        ui_theme.SCALE = 1.0
 
     def test_detect_scale_from_dpi(self):
         for dpi, expected in ((96, 1.0), (120, 1.25), (144, 1.5), (192, 2.0), (72, 1.0), (1000, 3.0)):
@@ -30,11 +31,11 @@ class ScaleHelperTests(unittest.TestCase):
         window = SimpleNamespace(winfo_screenwidth=lambda: 1920, winfo_screenheight=lambda: 1080,
                                  geometry=lambda value: calls.setdefault("geometry", value),
                                  minsize=lambda w, h: calls.setdefault("minsize", (w, h)))
-        ui.SCALE = 1.25  # 125 % on a 1920x1080 screen
+        ui_theme.SCALE = 1.25  # 125 % on a 1920x1080 screen
         self.assertEqual(ui.fit_window(window, 1440, 980, 1100, 760), (1800, 968))
         self.assertEqual(calls["minsize"], (1375, 950))
         calls.clear()
-        ui.SCALE = 1.5  # 150 %: the design minimum would not fit, so it is limited by the screen
+        ui_theme.SCALE = 1.5  # 150 %: the design minimum would not fit, so it is limited by the screen
         width, height = ui.fit_window(window, 1440, 980, 1100, 760)
         min_w, min_h = calls["minsize"]
         self.assertEqual((min_w, min_h), (1650, 1080 - ui.S(90)))
@@ -57,7 +58,7 @@ class ScaledAppTests(unittest.TestCase):
             self.window.after_cancel(self.app.density_id)
         self.window.destroy()
         self.temporary.cleanup()
-        ui.SCALE = 1.0
+        ui_theme.SCALE = 1.0
 
     def test_app_uses_scaled_sizes_within_screen(self):
         with patch("ui.detect_scale", return_value=1.25):

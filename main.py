@@ -48,12 +48,9 @@ def run():
     parser = argparse.ArgumentParser(description="BackUp Studio – darbalaukio failų kopijų programa")
     parser.add_argument("--demo", action="store_true", help="Atidaryti demonstraciją su laikinais pavyzdiniais failais")
     args = parser.parse_args()
-    if os.name == "nt":
-        try:
-            import ctypes
-            ctypes.windll.shcore.SetProcessDpiAwareness(1)
-        except (AttributeError, OSError):
-            pass
+    # Per-monitor v2 DPI awareness (falls back to system awareness); before any window exists.
+    import dpi
+    dpi.enable_awareness()
     import tkinter as tk
     from ui import BackupApp
     demo_directory = tempfile.TemporaryDirectory(prefix="BackUp_demo_") if args.demo else None

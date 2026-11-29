@@ -329,7 +329,7 @@ class DialogTests(unittest.TestCase):
             encoding="utf-8")
         return self.archive / run_id
 
-    def pump(self, condition, timeout=10):
+    def pump(self, condition, timeout=30):  # Windows file scanning can briefly delay archive listing.
         deadline = time.monotonic() + timeout
         while not condition() and time.monotonic() < deadline:
             self.window.update()

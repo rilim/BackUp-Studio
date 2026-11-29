@@ -17,7 +17,7 @@ STATUS_LABELS = {
 }
 MODE_LABELS = {"sync": "Sinchronizavimas", "restore": "Atkūrimas", "cleanup": "Kopijos valymas"}
 # History also lists archive cleanups; MODE_LABELS stays the set of workspace pages.
-HISTORY_LABELS = {**MODE_LABELS, "prune": "Senų versijų valymas"}
+HISTORY_LABELS = {**MODE_LABELS, "prune": "Senų versijų valymas", "verify": "Kopijos patikra"}
 
 
 def format_size(size: int | None) -> str:

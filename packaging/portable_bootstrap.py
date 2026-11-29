@@ -10,7 +10,7 @@ RUNTIME = APP.parent
 _dll_handles = []
 # Lower bound for --self-test: a missing or partially copied tests folder must
 # not pass silently. Raise it when tests are added (currently 167).
-MINIMUM_SELF_TESTS = 171
+MINIMUM_SELF_TESTS = 201
 
 
 def configure_runtime():

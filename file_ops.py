@@ -111,18 +111,23 @@ def validated_roots(settings: Settings, mode: str) -> tuple[Path, Path]:
     destination = resolve_root(settings.destination)
     if within(source, destination) or within(destination, source):
         raise BackupError("Aplankai negali sutapti arba būti vienas kito viduje.")
-    for path, required, label in ((source, mode != "restore", "Šaltinio"),
-                                  (destination, mode != "sync", "Atsarginės kopijos")):
+    # Whole sentences (not a composed side label) so each message is translatable.
+    for path, required, (missing, unavailable, not_folder) in (
+            (source, mode != "restore", ("Šaltinio aplanko nėra: ", "Šaltinio aplankas nepasiekiamas: ",
+                                         "Šaltinio kelias nėra aplankas: ")),
+            (destination, mode != "sync", ("Atsarginės kopijos aplanko nėra: ",
+                                           "Atsarginės kopijos aplankas nepasiekiamas: ",
+                                           "Atsarginės kopijos kelias nėra aplankas: "))):
         try:
             info = path.stat()
         except FileNotFoundError:
             if required:
-                raise BackupError(f"{label} aplanko nėra: {path}") from None
+                raise BackupError(f"{missing}{path}") from None
         except OSError as error:
-            raise BackupError(f"{label} aplankas nepasiekiamas: {error}") from error
+            raise BackupError(f"{unavailable}{error}") from error
         else:
             if not stat.S_ISDIR(info.st_mode):
-                raise BackupError(f"{label} kelias nėra aplankas: {path}")
+                raise BackupError(f"{not_folder}{path}")
     return source, destination
 
 

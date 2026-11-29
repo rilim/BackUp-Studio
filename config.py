@@ -9,7 +9,7 @@ import tempfile
 from path_utils import display_path, io_path
 
 APP_NAME = "BackUp Studio"
-APP_VERSION = "2.8.0"
+APP_VERSION = "2.9.0"
 
 
 def state_directory() -> Path:
@@ -37,6 +37,8 @@ class Settings:
     keep_days: int = 0
     max_versions_gb: int = 0
     prune_prompt: bool = False
+    # Remind on start-up when the last successful backup is older than this (0 = never).
+    stale_days: int = 7
 
     def validate(self):
         if not isinstance(self.source, str) or not isinstance(self.destination, str):
@@ -58,6 +60,8 @@ class Settings:
                 raise ValueError(message)
         if type(self.prune_prompt) is not bool:
             raise ValueError("Netinkamas senų versijų valymo nustatymas.")
+        if type(self.stale_days) is not int or not 0 <= self.stale_days <= 365:
+            raise ValueError("Priminimo dienų skaičius turi būti nuo 0 iki 365.")
         return self
 
 

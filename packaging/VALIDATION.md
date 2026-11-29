@@ -1,5 +1,25 @@
 # Windows x64 paketo patikros ataskaita
 
+## Versija 2.9.0, paketo leidimas 17 – 2026-11-29
+
+- Nauji moduliai: `integrity.py` (kopijos vientisumo patikra pagal SHA-256 indeksą),
+  `backup_state.py` (paskutinė sėkminga kopija ir priminimas), `dpi.py`
+  (per-monitor v2 DPI). `ui.py` padalytas į `ui_theme`, `ui_dialogs`,
+  `ui_filelist`, `ui_settings`, `ui_history`; pakete esančių modulių sąrašas –
+  `versioning.APP_MODULES` (testas tikrina, kad nė vienas nepraleistas).
+- Tikras Windows 11 bandymas: tyliai pakeistas to paties dydžio ir laiko failas
+  aptinkamas, o kita greita patikra jį rodo kaip pakeistą.
+- DPI pasikeitimas imituotas testuose (120 → 192 → 120 DPI): šriftai, eilučių
+  aukštis ir mygtukai perskaičiuojami, palyginimas ir būsena išlieka. Tikras langų
+  perkėlimas tarp skirtingo mastelio ekranų dar neišbandytas (šiame kompiuteryje
+  vienas ekranas).
+- Windows 11, Python 3.15 šaltinyje: 201 testas, 3 praleisti, klaidų nėra.
+  `test_retention` dialogo testas ir anksčiau retkarčiais viršydavo 10 s laukimą
+  (2 iš 24 bandymų su 2.8.0 kodu); riba padidinta iki 30 s.
+- Paketas sukurtas `update_portable.py --reuse-launcher` iš 2.8.0 paketo; EXE
+  „Properties“ rodo 2.9.0. Paketo `--self-test` iš išskleisto ZIP: 201 testas,
+  192 praėjo, 9 praleisti (6 pakavimo, 2 simbolinių nuorodų, 1 kitai sistemai).
+
 ## Versija 2.8.0, paketo leidimas 16 – 2026-11-29
 
 - Nauja funkcija: medžio rodinys (grupavimas pagal aplankus, išskleisti / suskleisti

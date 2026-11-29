@@ -28,6 +28,12 @@ Rezultatas: `dist/BackUp_Studio_Windows_x64.zip` ir `dist/BackUpStudio`.
 Pakartotiniam kūrimui pasirinkite naują išvesties aplanką arba pirmiau
 perkelkite seną `dist/BackUpStudio`.
 
+## Moduliai
+
+Į paketą kopijuojami tik `packaging/versioning.py` sąraše `APP_MODULES` nurodyti
+programos moduliai. Pridėję naują `*.py` failą šaltinio šaknyje, įrašykite jį ten;
+`tests/test_packaging.py` patikrina, kad sąrašas sutampa su failais.
+
 ## Versijos
 
 Vienintelis versijos šaltinis – `APP_VERSION` faile `config.py`. Iš jo

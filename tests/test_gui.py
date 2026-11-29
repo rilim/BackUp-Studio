@@ -421,13 +421,14 @@ class GuiFlowTests(unittest.TestCase):
                 original = tree.item(item, 'image')
                 self.assertTrue(original)
                 x, y, width, height = tree.bbox(item, '#0')
-                # The icon selects/focuses; it must not check the row.
-                tree.event_generate('<ButtonPress-1>', x=x + 47, y=y + height // 2)
-                tree.event_generate('<ButtonRelease-1>', x=x + 47, y=y + height // 2)
+                # The icon selects/focuses; it must not check the row. Icons follow the display scale.
+                icon, checkbox = x + 4 + ui.S(46), x + 4 + ui.S(20)
+                tree.event_generate('<ButtonPress-1>', x=icon, y=y + height // 2)
+                tree.event_generate('<ButtonRelease-1>', x=icon, y=y + height // 2)
                 self.window.update()
                 self.assertNotIn(item, self.app.selected)
-                tree.event_generate('<ButtonPress-1>', x=x + 20, y=y + height // 2)
-                tree.event_generate('<ButtonRelease-1>', x=x + 20, y=y + height // 2)
+                tree.event_generate('<ButtonPress-1>', x=checkbox, y=y + height // 2)
+                tree.event_generate('<ButtonRelease-1>', x=checkbox, y=y + height // 2)
                 self.window.update()
                 self.assertIn(item, self.app.selected)
                 self.assertNotEqual(tree.item(item, 'image'), original)
@@ -435,6 +436,84 @@ class GuiFlowTests(unittest.TestCase):
                 self.assertIs(self.app.row_map[item], row)
                 self.app.clear_selection()
             self.app.close_expanded_list()
+
+    def test_tree_view_groups_rows_and_folder_checkbox_selects_contents(self):
+        self.scan()
+        visible = [row.relative for row in self.app.visible_rows]
+        self.app.toggle_view()
+        self.window.update()
+        tree = self.app.tree
+        self.assertEqual(tree.cget('style'), 'FilesTree.Treeview')
+        self.assertEqual([row.relative for row in self.app.visible_rows], visible)
+        self.assertIn('Dokumentai', tree.get_children())
+        self.assertEqual(tree.parent('Dokumentai/Pastabos.txt'), 'Dokumentai')
+        self.assertEqual(tree.item('Dokumentai/Pastabos.txt', 'values')[1], 'Pastabos.txt')
+        self.assertRegex(tree.item('Dokumentai', 'values')[1], r'^Dokumentai /  \(\d+\)$')
+        inside = {row.relative for row in self.app.comparison.rows
+                  if row.relative.startswith('Dokumentai/') and ui.eligible(row, 'sync', False)}
+        self.assertTrue(inside)
+        self.app.clear_selection()
+        self.assertEqual(tree.item('Dokumentai', 'values')[0], '☐')
+        self.app.toggle_row('Dokumentai')
+        self.assertEqual(self.app.selected, inside)
+        self.assertEqual(tree.item('Dokumentai', 'values')[0], '☑')
+        self.app.toggle_row(sorted(inside)[0])
+        self.assertEqual(tree.item('Dokumentai', 'values')[0], '▣')
+        self.app.toggle_row('Dokumentai')  # partial -> everything selected
+        self.assertEqual(self.app.selected, inside)
+        self.app.toggle_row('Dokumentai')
+        self.assertEqual(self.app.selected, set())
+
+    def test_tree_view_collapse_survives_refresh_and_expanded_list(self):
+        self.scan()
+        self.app.toggle_view()
+        self.window.update()
+        tree = self.app.tree
+        tree.item('Dokumentai', open=False)
+        tree.event_generate('<<TreeviewClose>>')
+        self.window.update()
+        self.app.search_var.set('a')
+        self.app.search_var.set('')
+        self.window.update()
+        self.assertFalse(tree.item('Dokumentai', 'open'))
+        self.app.open_expanded_list()
+        self.window.update()
+        expanded = self.app.expanded_list.tree
+        self.assertEqual(expanded.parent('Dokumentai/Pastabos.txt'), 'Dokumentai')
+        self.assertFalse(expanded.item('Dokumentai', 'open'))
+        expanded.item('Dokumentai', open=True)
+        expanded.event_generate('<<TreeviewOpen>>')
+        self.window.update()
+        self.assertTrue(tree.item('Dokumentai', 'open'))
+        self.app.set_all_folders_open(False)
+        self.assertTrue(all(not tree.item(path, 'open') for path in self.app.tree_dirs))
+        self.app.close_expanded_list()
+        self.app.toggle_view()
+        self.window.update()
+        self.assertEqual(tree.cget('style'), 'Files.Treeview')
+        self.assertEqual(tree.parent('Dokumentai/Pastabos.txt'), '')
+        self.assertEqual(tree.item('Dokumentai/Pastabos.txt', 'values')[1], 'Dokumentai/Pastabos.txt')
+        self.assertFalse(tree.exists('Dokumentai'))  # identical folders stay hidden in the flat list
+
+    def test_tree_view_mouse_checkbox_accounts_for_arrow_and_indent(self):
+        self.scan()
+        self.app.toggle_view()
+        self.app.clear_selection()
+        tree = self.app.tree
+        item = 'Dokumentai/Pastabos.txt'
+        tree.see(item)
+        tree.xview_moveto(0)
+        self.window.update()
+        inset = self.app.checkbox_inset(tree, item)
+        self.assertGreater(inset, 0)
+        x, y, width, height = tree.bbox(item, '#0')
+        self.assertGreater(x, tree.bbox('Dokumentai', '#0')[0])  # nested rows are indented
+        checkbox = x + 4 + ui.S(20) + inset
+        for offset, selected in ((x + 4 + ui.S(46) + inset, False), (checkbox, True)):
+            tree.event_generate('<ButtonPress-1>', x=offset, y=y + height // 2)
+            tree.event_generate('<ButtonRelease-1>', x=offset, y=y + height // 2)
+            self.window.update()
+            self.assertEqual(item in self.app.selected, selected)
 
     def test_dark_spinbox_arrows_have_explicit_contrast(self):
         self.app.show_page('settings')

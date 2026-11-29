@@ -28,6 +28,24 @@ Rezultatas: `dist/BackUp_Studio_Windows_x64.zip` ir `dist/BackUpStudio`.
 Pakartotiniam kūrimui pasirinkite naują išvesties aplanką arba pirmiau
 perkelkite seną `dist/BackUpStudio`.
 
+## Versijos
+
+Vienintelis versijos šaltinis – `APP_VERSION` faile `config.py`. Iš jo
+`packaging/versioning.py` užpildo `launcher.rc` ir `launcher.manifest` šablonus,
+`Komponentai.json` bei EXE „Properties → Details“ laukus. Paketo leidimo numeris
+(`PACKAGE_REVISION`) yra `versioning.py` faile; didinkite jį kiekvienam ZIP.
+
+Atnaujinant tik programos kodą su `update_portable.py --reuse-launcher`, EXE
+mašininis kodas nekeičiamas. Windows aplinkoje skriptas automatiškai perrašo jo
+versijos ir manifesto resursus (`stamp_version.py`). Linux aplinkoje išvedamas
+įspėjimas; tada prieš platinant paleiskite Windows sistemoje:
+
+```bat
+python packaging\stamp_version.py dist\BackUpStudio\BackUpStudio.exe
+```
+
+Resursus keiskite prieš pasirašymą: bet koks EXE pakeitimas parašą panaikina.
+
 ## Paleidimo struktūra
 
 - `BackUpStudio.exe` įkelia tik gretimą `_internal/python314.dll` ir kviečia
@@ -49,3 +67,36 @@ kopijavimą ir atkūrimą su laikinais failais. Naudotojo duomenų tam nereikia.
 
 EXE nėra pasirašytas sertifikatu. Komponentų parašai iš originalių binarinių
 failų nešalinami; paleidiklio leidėjo pasirašymas yra atskiras platinimo žingsnis.
+
+## Naujos versijos leidimas (Windows)
+
+1. `config.py` padidinkite `APP_VERSION`, o `packaging/versioning.py` –
+   `PACKAGE_REVISION`. Atnaujinkite `README.md`, `README_EN.md`,
+   `packaging/SKAITYTI.txt` ir `packaging/VALIDATION.md`.
+2. Paleiskite testus šaltinyje:
+
+   ```bat
+   py -3 -m unittest discover -s tests
+   ```
+
+3. Sukurkite paketą iš ankstesnio patikrinto paketo (EXE resursai perrašomi
+   automatiškai; išvesties aplankas turi būti naujas):
+
+   ```bat
+   py -3 packaging\update_portable.py --previous ..\dist\BackUpStudio --output ..\dist-new --reuse-launcher
+   ```
+
+4. Patikrinkite paketą: `..\dist-new\BackUpStudio\BackUpStudio.exe --self-test`
+   (rezultatas `%LOCALAPPDATA%\BackUpStudio\startup.log`).
+5. Įrašykite pakeitimus, sukurkite žymą ir išsiųskite:
+
+   ```bat
+   git commit -am "BackUp Studio X.Y.Z"
+   git tag -a vX.Y.Z -m "BackUp Studio X.Y.Z"
+   git push origin main vX.Y.Z
+   ```
+
+6. GitHub → Releases → „Draft a new release“, pasirinkite žymą `vX.Y.Z` ir
+   pridėkite `BackUp_Studio_Windows_x64.zip`. README nuoroda
+   `releases/latest` visada rodo naujausią leidimą.
+7. Naują `..\dist-new\BackUpStudio` naudokite kaip `--previous` kitam leidimui.

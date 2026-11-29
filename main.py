@@ -1,4 +1,4 @@
-"""Run `python main.py` or use Start_BackUp.bat on Windows."""
+"""Source: `python main.py` or Start_BackUp.bat. Portable package: BackUpStudio.exe."""
 from pathlib import Path
 import argparse
 import os

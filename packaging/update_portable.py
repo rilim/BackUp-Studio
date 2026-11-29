@@ -7,14 +7,14 @@ import json
 import os
 from pathlib import Path
 import shutil
-import subprocess
 import sys
 import tempfile
 from zipfile import ZipFile, ZIP_DEFLATED
 
 from build_portable import HERE, SOURCE, sha256
-sys.path.insert(0, str(SOURCE))
-from config import APP_VERSION
+from versioning import APP_VERSION, PACKAGE_REVISION, compile_launcher
+if sys.platform == 'win32':
+    from stamp_version import stamp
 
 
 def update(previous, output, tools_root=None, reuse_launcher=False):
@@ -24,7 +24,7 @@ def update(previous, output, tools_root=None, reuse_launcher=False):
         raise ValueError('Supply --tools-root to rebuild or --reuse-launcher for a code-only update')
     manifest = previous / 'SHA256SUMS.txt'
     expected = {}
-    for line in manifest.read_text().splitlines():
+    for line in manifest.read_text(encoding='utf-8').splitlines():
         digest, name = line.split('  ', 1)
         target = (previous / name).resolve()
         if not target.is_relative_to(previous) or not target.is_file() or sha256(target) != digest:
@@ -44,37 +44,36 @@ def update(previous, output, tools_root=None, reuse_launcher=False):
         app = package / '_internal/app'
         for name in ('main.py', 'ui.py', 'config.py', 'utils.py', 'file_ops.py', 'i18n.py', 'path_utils.py', 'file_icons.py', 'retention.py'):
             shutil.copy2(SOURCE / name, app / name)
+        shutil.copy2(HERE / 'portable_bootstrap.py', app / 'portable_bootstrap.py')
         shutil.copytree(SOURCE / 'tests', app / 'tests', dirs_exist_ok=True,
                         ignore=shutil.ignore_patterns('__pycache__'))
         if not reuse_launcher:
             env = os.environ.copy()
             env['PATH'] = str(tools_root / 'usr/bin') + os.pathsep + env['PATH']
             env['LD_LIBRARY_PATH'] = str(tools_root / 'usr/lib/x86_64-linux-gnu')
-            gcc = str(tools_root / 'usr/bin/x86_64-w64-mingw32-gcc-posix')
-            windres = str(tools_root / 'usr/bin/x86_64-w64-mingw32-windres')
-            resource = Path(temporary) / 'launcher.res'
-            subprocess.run([windres, '--codepage=65001', '--preprocessor', gcc,
-                            '--preprocessor-arg=-E', '--preprocessor-arg=-xc', '--preprocessor-arg=-DRC_INVOKED',
-                            '-i', 'launcher.rc', '-o', str(resource), '-O', 'coff'], cwd=HERE, env=env, check=True)
-            subprocess.run([gcc, '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-municode', '-mwindows',
-                            '-static', '-static-libgcc', '-s', '-finput-charset=UTF-8',
-                            '-Wl,--dynamicbase,--nxcompat,--high-entropy-va', '-Wl,--no-insert-timestamp',
-                            str(HERE / 'launcher.c'), str(resource), '-o', str(package / 'BackUpStudio.exe'),
-                            '-lshell32', '-luser32'], env=env, check=True)
-        for source, target in ((SOURCE / 'README_LT.md', 'Naudojimo_instrukcija.md'),
+            compile_launcher(str(tools_root / 'usr/bin/x86_64-w64-mingw32-gcc-posix'),
+                             str(tools_root / 'usr/bin/x86_64-w64-mingw32-windres'),
+                             env, Path(temporary), package / 'BackUpStudio.exe')
+        elif sys.platform == 'win32':
+            # Same machine code; only version/manifest resources follow APP_VERSION.
+            stamp(package / 'BackUpStudio.exe')
+        else:
+            print('WARNING: reused launcher keeps its old File Properties version; '
+                  'run packaging/stamp_version.py on Windows before publishing.', flush=True)
+        for source, target in ((SOURCE / 'README.md', 'Naudojimo_instrukcija.md'),
                                (SOURCE / 'README_EN.md', 'Instructions_EN.md'), (HERE / 'SKAITYTI.txt', 'SKAITYTI.txt')):
             shutil.copy2(source, package / target)
         metadata_path = package / 'Komponentai.json'
-        metadata = json.loads(metadata_path.read_text())
+        metadata = json.loads(metadata_path.read_text(encoding='utf-8'))
         if reuse_launcher:
             metadata['launcher_reused_from_version'] = metadata.get('launcher_reused_from_version', metadata['version'])
-        metadata.update(version=APP_VERSION, package_revision=13,
-                        runtime_reused_from_version=metadata['version'],
+        metadata.update(version=APP_VERSION, package_revision=PACKAGE_REVISION,
+                        runtime_reused_from_version=metadata.get('runtime_reused_from_version', metadata['version']),
                         previous_manifest_sha256=sha256(manifest), windows_execution_tested=False)
-        metadata_path.write_text(json.dumps(metadata, indent=2) + '\n')
+        metadata_path.write_text(json.dumps(metadata, indent=2) + '\n', encoding='utf-8', newline='\n')
         paths = sorted(p for p in package.rglob('*') if p.is_file() and p.name != 'SHA256SUMS.txt')
         (package / 'SHA256SUMS.txt').write_text(''.join(
-            f'{sha256(p)}  {p.relative_to(package).as_posix()}\n' for p in paths))
+            f'{sha256(p)}  {p.relative_to(package).as_posix()}\n' for p in paths), encoding='utf-8', newline='\n')
         archive = output / 'BackUp_Studio_Windows_x64.zip'
         with ZipFile(archive, 'w', ZIP_DEFLATED, compresslevel=9) as zip_file:
             for path in sorted(package.rglob('*')):

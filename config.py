@@ -1,13 +1,15 @@
 """Application settings. No third-party Python dependencies are required."""
 from dataclasses import asdict, dataclass, field, fields
+from datetime import datetime
 from pathlib import Path
 import json
 import os
+import shutil
 import tempfile
-from path_utils import io_path
+from path_utils import display_path, io_path
 
 APP_NAME = "BackUp Studio"
-APP_VERSION = "2.7.0"
+APP_VERSION = "2.8.0"
 
 
 def state_directory() -> Path:
@@ -84,7 +86,28 @@ def load_settings(directory: Path | None = None) -> tuple[Settings, str]:
     except FileNotFoundError:
         return Settings(), ""
     except (OSError, ValueError, TypeError, AttributeError) as error:
-        return Settings(), f"Nepavyko įkelti nustatymų. Naudojamos pradinės reikšmės. {error}"
+        message = f"Nepavyko įkelti nustatymų. Naudojamos pradinės reikšmės. {error}"
+        backup = preserve_unreadable_settings(path)
+        if backup:
+            message += f" Ankstesnis failas išsaugotas: {display_path(backup)}"
+        return Settings(), message
+
+
+def preserve_unreadable_settings(path: Path) -> Path | None:
+    """Keep a copy before the defaults can overwrite an unreadable settings file."""
+    try:
+        if not path.is_file():
+            return None
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        backup = path.with_name(f"settings.corrupt-{stamp}.json")
+        index = 1
+        while backup.exists():
+            backup = path.with_name(f"settings.corrupt-{stamp}-{index}.json")
+            index += 1
+        shutil.copy2(path, backup)
+        return backup
+    except OSError:
+        return None
 
 
 def save_settings(settings: Settings, directory: Path | None = None):

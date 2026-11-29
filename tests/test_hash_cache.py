@@ -61,30 +61,35 @@ class HashCacheTests(unittest.TestCase):
 
     def test_removed_and_recreated_file_is_read_again(self):
         path = self.write(self.source, 'old', b'one')
+        self.write(self.destination, 'old', b'uno')  # equal sizes: contents are compared
         self.scan()
         path.unlink()
         self.scan()
         self.write(self.source, 'old', b'two')
-        self.assertEqual(self.scan().reused_hashes, 0)
+        result = self.scan()
+        # The recreated source file is read again; the unchanged backup is reused.
+        self.assertEqual((result.reused_hashes, result.verified_hashes), (1, 1))
 
     def test_cancelled_scan_does_not_commit_cache(self):
         self.write(self.source, 'a', b'first')
+        self.write(self.destination, 'a', b'first')
         cancel = threading.Event()
         def stop(data):
             if data['phase'] == 'hash':
                 cancel.set()
         with self.assertRaises(file_ops.Cancelled):
             self.scan(cancel=cancel, notify=stop)
-        self.assertEqual(self.scan().verified_hashes, 1)
+        self.assertEqual(self.scan().verified_hashes, 2)
 
     def test_corrupt_cache_falls_back_to_full_scan_and_does_not_block(self):
         self.cache.parent.mkdir()
         self.cache.write_bytes(b'not a SQLite file')
         self.write(self.source, 'a', b'data')
+        self.write(self.destination, 'a', b'diff')
         result = self.scan()
-        self.assertEqual(result.verified_hashes, 1)
+        self.assertEqual(result.verified_hashes, 2)
         self.assertTrue(result.cache_warning)
-        self.assertEqual(result.rows[0].status, 'source_only')
+        self.assertEqual(result.rows[0].status, 'modified')
 
     def test_cached_file_that_becomes_unreadable_is_reported(self):
         blocked = self.write(self.source, 'blocked', b'data')
@@ -103,12 +108,67 @@ class HashCacheTests(unittest.TestCase):
         self.assertEqual(next(row for row in result.rows if row.relative == 'blocked').status, 'unreadable')
         self.assertEqual(next(row for row in result.rows if row.relative == 'good').status, 'destination_only')
 
+    def blocked_open(self, *blocked):
+        original = Path.open
+        targets = {file_ops.io_path(path) for path in blocked}
+        def open_file(path, *args, **kwargs):
+            if file_ops.io_path(path) in targets:
+                raise PermissionError('AV blocked')
+            return original(path, *args, **kwargs)
+        return patch.object(Path, 'open', open_file)
+
+    def test_one_unreadable_file_keeps_other_verified_hashes(self):
+        self.write(self.source, 'a.txt', b'AAAA')
+        self.write(self.destination, 'a.txt', b'AAAA')
+        locked = self.write(self.source, 'locked.xlsx', b'1234')
+        self.write(self.destination, 'locked.xlsx', b'5678')
+        with self.blocked_open(locked):
+            first = self.scan()
+            self.assertTrue(first.errors)
+            second = self.scan()
+        # a.txt on both sides and the readable backup copy come from the index.
+        self.assertEqual((second.reused_hashes, second.verified_hashes), (3, 1))
+        self.assertEqual(next(r for r in second.rows if r.relative == 'locked.xlsx').status, 'unreadable')
+        third = self.scan()
+        self.assertEqual((third.reused_hashes, third.verified_hashes), (3, 1))
+        self.assertEqual(next(r for r in third.rows if r.relative == 'locked.xlsx').status, 'modified')
+
+    def test_entries_below_unreadable_folder_survive_quick_scan(self):
+        (self.source / 'dir').mkdir()
+        (self.destination / 'dir').mkdir()
+        self.write(self.source, 'dir/x.txt', b'same')
+        self.write(self.destination, 'dir/x.txt', b'same')
+        self.assertEqual(self.scan().verified_hashes, 2)
+        blocked = file_ops.io_path(self.source / 'dir')
+        original = os.scandir
+        def scandir(path):
+            if file_ops.io_path(path) == blocked:
+                raise PermissionError('denied')
+            return original(path)
+        with patch.object(file_ops.os, 'scandir', scandir):
+            partial = self.scan()
+        self.assertTrue(partial.errors)
+        with patch.object(file_ops, 'file_hash', side_effect=AssertionError('index entry was dropped')):
+            restored = self.scan()
+        self.assertEqual(restored.reused_hashes, 2)
+
+    def test_full_scan_keeps_only_files_it_verified(self):
+        self.write(self.source, 'a.txt', b'AAAA')
+        self.write(self.destination, 'a.txt', b'AAAA')
+        self.assertEqual(self.scan().verified_hashes, 2)
+        with self.blocked_open(self.source / 'a.txt'):
+            self.assertTrue(self.scan(fast=False).errors)
+        after = self.scan()
+        # The unverified source entry was dropped; only the backup digest is reused.
+        self.assertEqual((after.reused_hashes, after.verified_hashes), (1, 1))
+
     def test_cache_inside_working_folder_is_not_written(self):
         self.write(self.source, 'a', b'data')
+        self.write(self.destination, 'a', b'data')
         cache = self.source / 'app-state' / 'hash_cache.sqlite3'
         result = file_ops.compare(self.settings, cache_file=cache, use_cache=True)
         self.assertFalse(cache.exists())
-        self.assertEqual(result.verified_hashes, 1)
+        self.assertEqual(result.verified_hashes, 2)
         self.assertIn('darbo aplanke', result.cache_warning)
 
 

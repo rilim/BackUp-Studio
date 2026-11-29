@@ -1,10 +1,43 @@
-# BackUp Studio 2.7.0
+# BackUp Studio 2.8.0
 
 Darbalaukio programa failų kopijavimui, palyginimui, atkūrimui ir kopijos valymui.
 Sukurta pateiktos Python programos pagrindu, su lietuviška ir angliška grafine sąsaja ir
 peržiūrėta failų operacijų logika.
 
-## Kas pasikeitė 2.7.0
+## Atsisiuntimas iš GitHub
+
+Naujausią paruoštą versiją rasite
+[GitHub Releases](https://github.com/rilim/BackUp-Studio/releases/latest) puslapyje:
+atsisiųskite **BackUp_Studio_Windows_x64.zip**, išskleiskite visą ZIP ir paleiskite
+`BackUpStudio\BackUpStudio.exe`. Python diegti nereikia. Nustatymai, istorija ir
+esamos kopijos išlieka (`%LOCALAPPDATA%\BackUpStudio`), todėl naują versiją galima
+išskleisti į naują aplanką, o seną aplanką – ištrinti.
+
+## Kas pasikeitė 2.8.0
+
+- Naujas **medžio rodinys**: mygtukas „▸ Medžio rodinys“ virš failų sąrašo
+  sugrupuoja skirtumus pagal aplankus („☰ Sąrašo rodinys“ grąžina įprastą sąrašą).
+  Aplanke rodomas jame matomų elementų skaičius; dešiniuoju pelės klavišu galima
+  išskleisti arba suskleisti visus aplankus. „Išplėsti sąrašą“ lange išlaikoma ta
+  pati hierarchija ir išskleidimo būsena. Paieška, filtrai ir žymos veikia abiem rodiniais.
+- Kai pakeisto failo kopija naujesnė už šaltinį, būsena rodoma kaip
+  **„Kopija naujesnė“**, o failo informacijoje įspėjama patikrinti, kurios versijos
+  reikia, prieš perrašant.
+- Greitesnis skirtumų tikrinimas: failai, kurių skirtumas akivaizdus be skaitymo
+  (yra tik vienoje pusėje arba skiriasi dydis), skenuojant nebeperskaitomi – tik
+  atveriami patikrinti, ar pasiekiami. Jų turinys tikrinamas SHA-256 kopijuojant ar
+  archyvuojant: įrašyta kopija perskaitoma iš naujo ir turi sutapti. Būsenos eilutėje
+  rodoma „aiškūs skirtumai (neskaityta)“.
+- Tikrinimo indeksas nebeišmetamas dėl pavienių neperskaitomų failų: patikrintos
+  kontrolinės sumos išsaugomos, o neperskaitomų aplankų įrašai paliekami vėlesniam kartui.
+- Dideliuose medžiuose greičiau susiejamos skaitymo klaidos su eilutėmis.
+- Failų tipų piktogramos ir žymimieji langeliai piešiami vektoriškai pagal ekrano
+  mastelį, todėl 125–200 % mastelyje jie ryškūs.
+- Jei nustatymų failo nepavyksta perskaityti, prieš naudojant pradines reikšmes jis
+  išsaugomas kaip `settings.corrupt-<data>.json`, o pranešime nurodoma jo vieta.
+- `BackUpStudio.exe` „Properties → Details“ rodo tikrą programos versiją.
+
+## Ankstesni 2.7.0 pakeitimai
 
 - Kopijos valymas pašalina ir tuščius OneDrive katalogus. OneDrive maždaug po
   20 sekundžių nuo sinchronizavimo pažymi katalogą „Read-only“, o Windows tokio
@@ -142,9 +175,8 @@ katalogams pašalinti archyvo nereikia.
   Jei liko nearchyvuotų failų, istorija paaiškina, kodėl katalogas paliktas.
 
 Atnaujinimas: išskleiskite visą naują ZIP į atskirą aplanką. Paleidus sąsajos
-apačioje turi būti **2.7.0**. Esami nustatymai ir kopijos išlieka. Paketas naudoja
-patikrintą ankstesnį EXE paleidiklį, todėl jo „Properties“ versija gali būti 2.2.0;
-tikrą programos versiją rodo pati sąsaja.
+apačioje turi būti **2.8.0**. Esami nustatymai ir kopijos išlieka. Ta pati versija
+rodoma ir BackUpStudio.exe failo „Properties → Details“ skiltyje.
 
 ## Paleidimas „Windows“
 
@@ -160,7 +192,8 @@ papildomo diegimo, administratoriaus teisių ar interneto paleidimui nereikia.
 arba sukurkite EXE nuorodą. Nustatymai saugomi kaip ir Python versijoje.
 
 EXE nėra pasirašytas leidėjo sertifikatu. Paketas sukompiliuotas Linux aplinkoje;
-2.7.0 versija naudota ir patikrinta Windows 11 kompiuteryje su OneDrive aplankais.
+2.7.0 versija naudota ir patikrinta Windows 11 kompiuteryje su OneDrive aplankais;
+2.8.0 paketas patikrintas Windows 11 su `--self-test`.
 Jei atsirastų paleidimo klaida, žiūrėkite `%LOCALAPPDATA%/BackUpStudio/startup.log`.
 Išsamesnė paketo informacija yra `SKAITYTI.txt`.
 
@@ -368,9 +401,9 @@ Automatizuoti testai kuria ir pašalina tik savo laikinus bandomuosius failus:
 py -3 -m unittest discover -s tests -v
 ```
 
-2.7.0 versija patikrinta Windows 11 kompiuteryje (Python 3.15, 125 % ekrano
-mastelis): iš 147 testų 144 praėjo, 3 praleisti: du simbolinėms nuorodoms kurti reikia
-administratoriaus teisių, vienas skirtas ne Windows sistemai. Testai naudoja laikinus
+2.8.0 versija patikrinta Windows 11 kompiuteryje (Python 3.15): iš 171 testo
+168 praėjo, 3 praleisti: du simbolinėms nuorodoms kurti reikia administratoriaus
+teisių, vienas skirtas ne Windows sistemai. Testai naudoja laikinus
 failus. Failų operacijų testai apima palyginimą, išimtis, abu atkūrimo režimus, pasirinktų
 failų vykdymą, saugų valymą, versijas, klaidas, disko vietą, pasikeitusį turinį ir
 stabdymą. GUI testams reikia grafinės aplinkos ir tkinter; be jos jie praleidžiami.
@@ -378,5 +411,6 @@ stabdymą. GUI testams reikia grafinės aplinkos ir tkinter; be jos jie praleid�
 failų apsaugos, neaktyvių mygtukų kontrasto bei būsenų persijungimo testai.
 GUI patikros papildytos trijų skilčių vienodo aukščio, piktogramų ir pelės
 paspaudimų abiejose lentelėse scenarijais. 2.7.0 testai apima ir senų versijų valymą,
-„Read-only“ OneDrive katalogų šalinimą bei dydžių pritaikymą ekrano masteliui.
+„Read-only“ OneDrive katalogų šalinimą bei dydžių pritaikymą ekrano masteliui;
+2.8.0 – medžio rodinį, aiškių skirtumų tikrinimą kopijuojant ir paketo versijas.
 Paruoštas EXE paketas naudotas kopijavimui, atkūrimui ir valymui su OneDrive aplankais.

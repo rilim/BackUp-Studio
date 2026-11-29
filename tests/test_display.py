@@ -77,12 +77,12 @@ class DisplayTests(unittest.TestCase):
             (source / 'good').write_bytes(b'good')
             settings = Settings(str(source), str(backup), exclusions=[], retries=1)
             windows_path = PREFIX + 'D:' + SLASH + 'long' + SLASH + 'file.txt'
-            original = file_ops.file_hash
-            def read(path, *args):
-                if path.name == 'bad':
+            original = Path.open
+            def read(path, *args, **kwargs):
+                if Path(path).name == 'bad':
                     raise PermissionError(13, 'Denied', windows_path)
-                return original(path, *args)
-            with patch.object(file_ops, 'file_hash', side_effect=read):
+                return original(path, *args, **kwargs)
+            with patch.object(Path, 'open', read):
                 plan = file_ops.compare(settings)
             self.assertEqual(len(plan.errors), 1)
             self.assertIn(display_path(windows_path), plan.errors[0])

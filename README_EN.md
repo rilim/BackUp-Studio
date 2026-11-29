@@ -1,8 +1,41 @@
-# BackUp Studio 2.7.0
+# BackUp Studio 2.8.0
 
 A local Windows app for comparing folders, backing up selected files, restoring them and cleaning up the backup.
 
-## Changes in 2.7.0
+## Download from GitHub
+
+Get the latest ready-to-run build from
+[GitHub Releases](https://github.com/rilim/BackUp-Studio/releases/latest):
+download **BackUp_Studio_Windows_x64.zip**, extract the whole ZIP and run
+`BackUpStudio\BackUpStudio.exe`. No Python installation is needed. Settings, history
+and existing backups are kept in `%LOCALAPPDATA%\BackUpStudio`, so you can extract a
+new version into a new folder and delete the old folder.
+
+## Changes in 2.8.0
+
+- New **folder tree view**: the "▸ Folder tree" button above the file list groups the
+  differences by folder ("☰ List view" returns to the flat list). Each folder shows how
+  many visible items it contains; right-click to expand or collapse all folders. The
+  Expand list window keeps the same hierarchy and open state. Search, filters and
+  checkmarks work in both views.
+- When the backup copy of a modified file is newer than the source, the status reads
+  **"Backup is newer"** and File details warns you to check which version you need
+  before overwriting.
+- Faster scans: files whose difference is evident without reading them (present on one
+  side only, or with different sizes) are no longer read while scanning – they are only
+  opened to confirm they are accessible. Their content is SHA-256 verified while it is
+  copied or archived, and the written copy is read back and must match. The status line
+  shows "evident differences (not read)".
+- The scan cache is no longer discarded because of individual unreadable files:
+  verified hashes are kept and entries below unreadable folders are preserved for later.
+- Read errors are matched to rows faster in large trees.
+- File type icons and checkboxes are drawn as vector shapes at the display scale, so
+  they stay sharp at 125–200 %.
+- If the settings file cannot be read, it is kept as `settings.corrupt-<date>.json`
+  before defaults are used, and the message shows where.
+- BackUpStudio.exe Properties → Details shows the real application version.
+
+## Previous changes in 2.7.0
 
 Backup cleanup now removes empty OneDrive folders. OneDrive marks a synced folder
 read-only about 20 seconds after syncing it, and Windows refuses to remove such a
@@ -128,8 +161,8 @@ stage and path; exported logs include system error codes. Failed archiving expla
 why a parent folder was kept.
 
 Extract the complete new ZIP into a separate folder. The app should display
-**2.7.0**. Settings and existing backups are preserved. This code-only update reuses
-the verified 2.2.0 launcher; its Windows file properties may retain that version.
+**2.8.0**. Settings and existing backups are preserved. The same version appears
+in BackUpStudio.exe under Properties → Details.
 
 ## Start without installing Python
 
@@ -170,11 +203,12 @@ read contents on both sides. Selected files and new copies remain checked during
 operations. Partial scan failures protect affected paths; root failures block
 all actions. Backups stored on the same physical disk do not protect against disk
 failure. The Windows EXE package was built on Linux; version 2.7.0 was used and
-tested on a Windows 11 PC with OneDrive folders and 125 % display scaling.
+tested on a Windows 11 PC with OneDrive folders and 125 % display scaling; the 2.8.0
+package passed `--self-test` on Windows 11.
 
 The test suite covers file operations, paths, GUI logic, hash cache behavior,
 old version cleanup, read-only OneDrive folders and display scaling. On Windows 11
-(Python 3.15) 144 of 147 tests pass; 3 are skipped (two need privileges to create
+(Python 3.15) 168 of 171 tests pass; 3 are skipped (two need privileges to create
 symbolic links, one emulates a non-Windows system).
 
 For complete details, see `Naudojimo_instrukcija.md` (Lithuanian). Source users can run `python main.py` with Python 3.10+ and Tkinter; the Windows EXE package includes its own runtime.

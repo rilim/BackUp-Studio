@@ -69,7 +69,12 @@ class ScaledAppTests(unittest.TestCase):
         self.assertEqual(min_w, min(ui.S(1100), self.window.winfo_screenwidth() - ui.S(40)))
         self.assertEqual(min_h, min(ui.S(760), self.window.winfo_screenheight() - ui.S(90)))
         self.assertEqual(int(self.app.tree.column("relative", "minwidth")), ui.S(210))
-        self.assertEqual(int(self.app.tree.column("#0", "width")), 72)  # icon/checkbox gutter keeps its layout
+        # The checkbox/type-icon gutter grows with the icons and always fits them.
+        gutter = int(self.app.tree.column("#0", "width"))
+        self.assertEqual(gutter, ui.S(72))
+        icon = self.app.file_icons.get("a.pdf", "file", "☐")
+        self.assertLessEqual(icon.width() + 4, gutter)
+        self.assertLessEqual(icon.height(), self.app.row_height)
 
     def test_unscaled_display_keeps_design_sizes(self):
         with patch("ui.detect_scale", return_value=1.0):

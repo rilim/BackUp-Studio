@@ -14,6 +14,8 @@ import tempfile
 from urllib.request import urlopen
 from zipfile import ZipFile, ZIP_DEFLATED
 
+from versioning import APP_VERSION, PACKAGE_REVISION, compile_launcher
+
 HERE = Path(__file__).resolve().parent
 SOURCE = HERE.parent
 ARTIFACTS = {
@@ -108,24 +110,14 @@ def build(args):
         for path in ("tcl/tcl_library/init.tcl", "tcl/tk_library/tk.tcl", "DLLs/_tkinter.pyd"):
             if not (runtime / path).is_file():
                 raise RuntimeError(f"Incomplete GUI runtime: {path}")
-        resource = work / "launcher.res"
-        subprocess.run([windres, "--codepage=65001", "--preprocessor", gcc,
-                        "--preprocessor-arg=-E", "--preprocessor-arg=-xc", "--preprocessor-arg=-DRC_INVOKED",
-                        "-i", "launcher.rc", "-o", str(resource), "-O", "coff"],
-                       cwd=HERE, env=env, check=True)
-        executable = package / "BackUpStudio.exe"
-        subprocess.run([gcc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
-                        "-municode", "-mwindows", "-static", "-static-libgcc", "-s",
-                        "-finput-charset=UTF-8", "-Wl,--dynamicbase,--nxcompat,--high-entropy-va",
-                        "-Wl,--no-insert-timestamp", str(HERE / "launcher.c"), str(resource),
-                        "-o", str(executable), "-lshell32", "-luser32"], env=env, check=True)
+        compile_launcher(gcc, windres, env, work, package / "BackUpStudio.exe")
         shutil.copy2(HERE / "SKAITYTI.txt", package)
-        shutil.copy2(SOURCE / "README_LT.md", package / "Naudojimo_instrukcija.md")
+        shutil.copy2(SOURCE / "README.md", package / "Naudojimo_instrukcija.md")
         shutil.copy2(SOURCE / "README_EN.md", package / "Instructions_EN.md")
         (package / "Demonstracija.bat").write_bytes(
             b'@echo off\r\nstart "" "%~dp0BackUpStudio.exe" --demo\r\n')
         metadata = {
-            "application": "BackUp Studio", "version": "2.6.0", "package_revision": 13,
+            "application": "BackUp Studio", "version": APP_VERSION, "package_revision": PACKAGE_REVISION,
             "target": "Windows 10/11 x64", "python": "3.14.7", "tcl_tk": "9.0.4",
             "sources": [{"url": url, "sha256": digest} for url, digest in ARTIFACTS.values()],
             "build": "Native MinGW-w64 GUI launcher + official CPython embedded runtime",

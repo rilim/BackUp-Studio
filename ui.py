@@ -13,7 +13,7 @@ from config import APP_NAME, APP_VERSION, Settings, save_settings, state_directo
 from i18n import translate
 from path_utils import display_path, display_text, display_data
 from file_icons import FileIcons
-from file_ops import (BackupError, Cancelled, action_label, compare, eligible, execute,
+from file_ops import (BackupError, Cancelled, action_label, compare, eligible, execute, parent_paths,
                       recommended, versions_root, SYSTEM_EXCLUSIONS)
 from retention import (CONTENT_LABELS, archive_root, find_unique_files, list_archive_runs, plan_for_settings,
                        prune, rules_enabled)
@@ -793,13 +793,36 @@ class PruneDialog(tk.Toplevel):
         self.destroy()
 
 
-def checkbox_hit(tree, event):
-    """Only the checkbox part of the gutter toggles; the type icon selects."""
+def checkbox_hit(tree, event, inset=0):
+    """Only the checkbox part of the gutter toggles; the type icon selects.
+
+    inset: width of the expand arrow drawn before the image in the tree view.
+    The cell bounds already include the indentation of nested rows.
+    """
     if tree.identify_region(event.x, event.y) != "tree" or tree.identify_column(event.x) != "#0":
         return False
     row = tree.identify_row(event.y)
     bounds = tree.bbox(row, "#0") if row else ()
-    return bool(bounds and 12 <= event.x - bounds[0] < 34)
+    # The icon image (checkbox, gap, type icon) is drawn at the display scale.
+    return bool(bounds and S(12) + inset <= event.x - bounds[0] < S(34) + inset)
+
+
+def indicator_width(tree, item):
+    """Measure the expand-arrow area in front of the image; None if not visible."""
+    bounds = tree.bbox(item, "#0") if item else ()
+    if not bounds or bounds[0] < 0:
+        return None
+    x, y, width, height = bounds
+    middle, start = y + height // 2, None
+    for px in range(x, x + min(width, 200)):
+        if tree.identify_column(px) != "#0":
+            break  # Tk 9 data cells have their own (empty) image elements.
+        element = str(tree.identify_element(px, middle))
+        if start is None and "indicator" in element:
+            start = px
+        if "image" in element:
+            return px - start if start is not None else None
+    return None
 
 
 class ColumnWidths:
@@ -912,7 +935,7 @@ class ExpandedList:
         holder.columnconfigure(0, weight=1)
         self.tree = ttk.Treeview(holder, columns=app.tree.cget("columns"),
                                  displaycolumns=app.tree.cget("displaycolumns"),
-                                 show="tree headings", style="Files.Treeview", selectmode="browse")
+                                 show="tree headings", style=app.tree_style(), selectmode="browse")
         for key in ("#0", *app.tree.cget("columns")):
             self.tree.column(key, **{option: app.tree.column(key, option)
                                      for option in ("width", "minwidth", "stretch", "anchor")})
@@ -931,6 +954,8 @@ class ExpandedList:
         self.tree.bind("<Return>", self.details)
         self.tree.bind("<Double-1>", self.double_click)
         self.tree.bind("<<TreeviewSelect>>", self.focus_row)
+        for sequence in ("<<TreeviewOpen>>", "<<TreeviewClose>>"):
+            self.tree.bind(sequence, lambda event: self.window.after_idle(app.sync_collapsed, self.tree))
         self.column_widths = ColumnWidths(self.tree, app.column_widths.setdefault("expanded", {}))
         self.window.bind("<Control-f>", self.focus_search)
         self.window.bind("<Escape>", lambda event: app.close_expanded_list())
@@ -949,16 +974,18 @@ class ExpandedList:
             self.app.show_detail()
 
     def click(self, event):
-        if checkbox_hit(self.tree, event):
-            self.app.toggle_row(self.tree.identify_row(event.y))
+        item = self.tree.identify_row(event.y)
+        if checkbox_hit(self.tree, event, self.app.checkbox_inset(self.tree, item)):
+            self.app.toggle_row(item)
 
     def toggle(self, event=None):
         self.app.toggle_row(self.tree.focus())
         return "break"
 
     def double_click(self, event):
-        if not checkbox_hit(self.tree, event):
-            self.app.toggle_row(self.tree.identify_row(event.y))
+        item = self.tree.identify_row(event.y)
+        if not checkbox_hit(self.tree, event, self.app.checkbox_inset(self.tree, item)):
+            self.app.toggle_row(item)
         return "break"
 
     def details(self, event=None):
@@ -974,10 +1001,18 @@ class ExpandedList:
         children = self.tree.get_children()
         if children:
             self.tree.delete(*children)
-        for item in self.app.tree.get_children():
-            self.tree.insert("", "end", iid=item, values=self.app.tree.item(item, "values"),
-                             image=self.app.tree.item(item, "image"),
-                             tags=self.app.tree.item(item, "tags"))
+        source = self.app.tree
+        self.tree.configure(style=self.app.tree_style())
+        self.tree.column("#0", width=source.column("#0", "width"))
+
+        def copy(parent):
+            # Same rows and folder hierarchy (and open state) as the main list.
+            for item in source.get_children(parent):
+                self.tree.insert(parent, "end", iid=item, values=source.item(item, "values"),
+                                 image=source.item(item, "image"), tags=source.item(item, "tags"),
+                                 open=bool(source.item(item, "open")))
+                copy(item)
+        copy("")
         if focused in self.app.row_map:
             self.tree.focus(focused)
             self.tree.selection_set(focused)
@@ -1019,6 +1054,11 @@ class BackupApp:
         self.sort_column = "relative"
         self.sort_reverse = False
         self.column_widths = {}
+        # "list" = flat paths, "tree" = grouped by folder. Session-only, like column widths.
+        self.view_mode = "list"
+        self.collapsed = set()
+        self.tree_dirs = []
+        self.tree_inset = None
         self.source_var = PathTextVar(value=settings.source)
         self.destination_var = PathTextVar(value=settings.destination)
         self.overwrite_var = tk.BooleanVar(value=False)
@@ -1054,7 +1094,7 @@ class BackupApp:
             self.root.after(200, lambda: messagebox.showwarning(T("Nustatymai"), T(startup_warning), parent=root))
 
     def setup_styles(self):
-        self.file_icons = FileIcons(self.root, self.settings.theme == "dark")
+        self.file_icons = FileIcons(self.root, self.settings.theme == "dark", SCALE)
         style = ttk.Style(self.root)
         style.theme_use("clam")
         style.configure("TEntry", fieldbackground=ENTRY_BG, foreground=INK, background=ENTRY_BG, insertcolor=INK, bordercolor=LINE,
@@ -1081,6 +1121,11 @@ class BackupApp:
         style.map("Treeview.Heading", background=[("active", HOVER_BG)], foreground=[("active", INK)])
         # Flat rows: omit the native indentation/expand arrow, keep our image gutter.
         style.layout("Files.Treeview.Item", [("Treeitem.padding", {"sticky": "nswe", "children": [
+            ("Treeitem.image", {"side": "left", "sticky": ""}),
+            ("Treeitem.text", {"side": "left", "sticky": ""})]})])
+        # Folder tree view: the same gutter preceded by the native expand arrow.
+        style.layout("FilesTree.Treeview.Item", [("Treeitem.padding", {"sticky": "nswe", "children": [
+            ("Treeitem.indicator", {"side": "left", "sticky": ""}),
             ("Treeitem.image", {"side": "left", "sticky": ""}),
             ("Treeitem.text", {"side": "left", "sticky": ""})]})])
         style.configure("Horizontal.TProgressbar", background=TEAL, troughcolor=LINE, borderwidth=0,
@@ -1336,6 +1381,9 @@ class BackupApp:
         self.expand_button = button(selection_tools, "Išplėsti sąrašą", self.open_expanded_list)
         self.expand_button.configure(pady=5, padx=8, font=(FONT, 9))
         self.expand_button.pack(side="right", padx=8)
+        self.view_button = button(selection_tools, self.view_button_text(), self.toggle_view)
+        self.view_button.configure(pady=5, padx=8, font=(FONT, 9))
+        self.view_button.pack(side="right")
         self.workspace_controls.extend([self.select_all_button, self.clear_button, self.export_button])
         self.detail_var = UiTextVar(value=T("Pažymėkite eilutę – čia matysite failo informaciją ir veiksmo paaiškinimą."))
         self.detail_area = tk.Frame(table_card, bg=WHITE)
@@ -1365,8 +1413,8 @@ class BackupApp:
         holder.columnconfigure(0, weight=1)
         self.tree = ttk.Treeview(holder, columns=("check", "relative", "status", "source", "destination", "action"),
                                  displaycolumns=("relative", "status", "source", "destination", "action"),
-                                 show="tree headings", style="Files.Treeview", selectmode="browse", height=6)
-        self.tree.column("#0", width=72, minwidth=72, stretch=False)
+                                 show="tree headings", style=self.tree_style(), selectmode="browse", height=6)
+        self.tree.column("#0", width=S(72), minwidth=S(72), stretch=False)
         self.tree.heading("#0", text="✓", anchor="w", command=self.select_visible)
         definitions = [("check", "✓", 36, "center"), ("relative", "FAILAS / APLANKAS", S(295), "w"),
                        ("status", "BŪSENA", S(145), "w"), ("source", "ŠALTINIS", S(113), "e"),
@@ -1395,6 +1443,8 @@ class BackupApp:
         self.tree.bind("<<TreeviewSelect>>", self.show_detail)
         self.tree.bind("<Button-3>", self.context_menu)
         self.tree.bind("<Return>", self.detail_popup)
+        self.tree.bind("<<TreeviewOpen>>", lambda event: self.root.after_idle(self.sync_collapsed, self.tree))
+        self.tree.bind("<<TreeviewClose>>", lambda event: self.root.after_idle(self.sync_collapsed, self.tree))
         self.main_column_widths = ColumnWidths(self.tree, self.column_widths.setdefault("main", {}))
         self.tree.bind("<Configure>", lambda event: self.schedule_density(), add="+")
         self.refresh_stats()
@@ -1532,6 +1582,130 @@ class BackupApp:
             caption = T(self.stat_titles[key]) + (f"  ·  {T('APLANKŲ')}: {folders}" if folders else "")
             self.stat_captions[key].configure(text=caption)
 
+    def tree_style(self):
+        return "FilesTree.Treeview" if self.view_mode == "tree" else "Files.Treeview"
+
+    def view_button_text(self):
+        return "☰ Sąrašo rodinys" if self.view_mode == "tree" else "▸ Medžio rodinys"
+
+    def toggle_view(self):
+        self.view_mode = "list" if self.view_mode == "tree" else "tree"
+        self.view_button.configure(text=T(self.view_button_text()))
+        self.tree.configure(style=self.tree_style())
+        self.render_rows()
+
+    def tree_indent(self):
+        value = ttk.Style(self.root).lookup("Treeview", "indent") or 20
+        try:
+            return max(1, int(self.tree.winfo_fpixels(value)))
+        except tk.TclError:
+            return S(20)
+
+    def checkbox_inset(self, tree, item):
+        """Width of the expand arrow in front of the checkbox in the tree view."""
+        if self.view_mode != "tree" or not item:
+            return 0
+        if self.tree_inset is None:
+            self.tree_inset = indicator_width(tree, item)
+        return self.tree_inset if self.tree_inset is not None else S(16)
+
+    def row_display(self, row, name=None, mark=None, container=False):
+        """Treeview options for one comparison row (shared by both views)."""
+        overwrite = self.overwrite_var.get()
+        if mark is None:
+            possible = eligible(row, self.mode, overwrite) and not self.comparison.blocked
+            mark = "☑" if row.relative in self.selected else "☐" if possible else "—"
+        if name is None:
+            name = row.relative + (" /" if row.kind == "directory" else "")
+        if container:
+            # A folder shown only because matching items are inside it.
+            return {"image": self.file_icons.get(row.relative, "directory", mark),
+                    "values": (mark, name, "", "", "", ""), "tags": ("container",)}
+        def size(info):
+            return T("Aplankas") if info and info.kind == "directory" else format_size(info.size if info else None)
+        status_text = T(STATUS_LABELS[row.status])
+        if row.status == "modified" and row.destination.mtime_ns > row.source.mtime_ns:
+            status_text = T("Kopija naujesnė")
+        return {"image": self.file_icons.get(row.relative, row.kind, mark),
+                "values": (mark, name, status_text, size(row.source), size(row.destination),
+                           T(action_label(row, self.mode, overwrite))),
+                "tags": (row.status,)}
+
+    def insert_tree_rows(self):
+        """Group the visible rows under their folders; folders show the visible count."""
+        comparison, overwrite = self.comparison, self.overwrite_var.get()
+        by_name = {row.relative: row for row in comparison.rows}
+        visible = {row.relative for row in self.visible_rows}
+        eligible_below, selected_below, shown_below = {}, {}, {}
+        if not comparison.blocked:
+            for row in comparison.rows:
+                if eligible(row, self.mode, overwrite):
+                    chosen = row.relative in self.selected
+                    for parent in parent_paths(row.relative):
+                        eligible_below[parent] = eligible_below.get(parent, 0) + 1
+                        if chosen:
+                            selected_below[parent] = selected_below.get(parent, 0) + 1
+        for name in visible:
+            for parent in parent_paths(name):
+                shown_below[parent] = shown_below.get(parent, 0) + 1
+        inserted, depth = set(), 0
+        self.tree_dirs = []
+
+        def folder_mark(path):
+            total, chosen = eligible_below.get(path, 0), selected_below.get(path, 0)
+            return "—" if not total else "☑" if chosen == total else "▣" if chosen else "☐"
+
+        def add(path):
+            nonlocal depth
+            if path in inserted:
+                return
+            parent, _, base = path.rpartition("/")
+            if parent:
+                add(parent)
+            row = by_name.get(path)
+            folder = row is None or row.kind == "directory"
+            name = base + (" /" if folder else "") + (f"  ({shown_below[path]})" if shown_below.get(path) else "")
+            own = row is not None and eligible(row, self.mode, overwrite) and not comparison.blocked
+            mark = folder_mark(path) if folder and not own else None
+            if row is None:
+                options = {"image": self.file_icons.get(path, "directory", mark),
+                           "values": (mark, name, "", "", "", ""), "tags": ("container",)}
+            else:
+                options = self.row_display(row, name=name, mark=mark, container=path not in visible)
+                self.row_map[path] = row
+            self.tree.insert(parent, "end", iid=path, open=path not in self.collapsed, **options)
+            inserted.add(path)
+            if shown_below.get(path):
+                self.tree_dirs.append(path)
+            depth = max(depth, path.count("/"))
+
+        for row in self.visible_rows:
+            add(row.relative)
+        # Indentation grows with depth; keep the arrow, checkbox and icon visible.
+        indent = self.tree_indent()
+        self.tree.column("#0", width=S(72) + indent * min(depth, 16) + max(indent, self.tree_inset or 0, S(20)))
+
+    def sync_collapsed(self, source):
+        """Remember folders closed in either view and mirror them in the other."""
+        if self.view_mode != "tree" or not source.winfo_exists():
+            return
+        known = [path for path in self.tree_dirs if source.exists(path)]
+        self.collapsed = (self.collapsed - set(known)) | {path for path in known if not source.item(path, "open")}
+        expanded = getattr(self, "expanded_list", None)
+        for tree in (self.tree, expanded.tree if expanded else None):
+            if tree is None or tree is source or not tree.winfo_exists():
+                continue
+            for path in known:
+                if tree.exists(path):
+                    tree.item(path, open=path not in self.collapsed)
+
+    def set_all_folders_open(self, opened):
+        if opened:
+            self.collapsed -= set(self.tree_dirs)
+        else:
+            self.collapsed |= set(self.tree_dirs)
+        self.render_rows()
+
     def render_rows(self):
         if self.page not in MODE_LABELS or not hasattr(self, "tree") or not self.tree.winfo_exists():
             return
@@ -1570,21 +1744,14 @@ class BackupApp:
                     return T(action_label(row, self.mode, self.overwrite_var.get()))
                 return row.relative.casefold()
             self.visible_rows.sort(key=sort_key, reverse=self.sort_reverse)
-            for index, row in enumerate(self.visible_rows):
-                possible = eligible(row, self.mode, self.overwrite_var.get()) and not self.comparison.blocked
-                mark = "☑" if row.relative in self.selected else "☐" if possible else "—"
-                name = row.relative + (" /" if row.kind == "directory" else "")
-                def size(info):
-                    return T("Aplankas") if info and info.kind == "directory" else format_size(info.size if info else None)
-                item_id = row.relative
-                self.row_map[item_id] = row
-                status_text = T(STATUS_LABELS[row.status])
-                if row.status == "modified" and row.destination.mtime_ns > row.source.mtime_ns:
-                    status_text = T("Kopija naujesnė")
-                self.tree.insert("", "end", iid=item_id,
-                                 image=self.file_icons.get(row.relative, row.kind, mark),
-                                 values=(mark, name, status_text, size(row.source), size(row.destination),
-                                         T(action_label(row, self.mode, self.overwrite_var.get()))), tags=(row.status,))
+            if self.view_mode == "tree":
+                self.insert_tree_rows()
+            else:
+                self.tree_dirs = []
+                self.tree.column("#0", width=S(72))
+                for row in self.visible_rows:
+                    self.row_map[row.relative] = row
+                    self.tree.insert("", "end", iid=row.relative, **self.row_display(row))
             if focused in self.row_map:
                 self.tree.focus(focused)
                 self.tree.selection_set(focused)
@@ -1619,13 +1786,21 @@ class BackupApp:
         if self.busy or not self.comparison or self.comparison.blocked:
             return
         row = self.row_map.get(item)
-        if not row or not eligible(row, self.mode, self.overwrite_var.get()):
+        if not row:
             return
-        targets = [row]
+        overwrite = self.overwrite_var.get()
+        own = eligible(row, self.mode, overwrite)
+        if not own and row.kind != "directory":
+            return
+        targets = [row] if own else []
         if row.kind == "directory":
+            # A folder toggles its eligible contents, also when the folder itself
+            # needs no action (tree view containers, identical folders).
             targets += [child for child in self.comparison.rows if child.relative.startswith(row.relative + "/")
-                        and eligible(child, self.mode, self.overwrite_var.get())]
-        remove = row.relative in self.selected
+                        and eligible(child, self.mode, overwrite)]
+        if not targets:
+            return
+        remove = row.relative in self.selected if own else all(target.relative in self.selected for target in targets)
         for target in targets:
             if remove:
                 self.selected.discard(target.relative)
@@ -1634,12 +1809,14 @@ class BackupApp:
         self.render_rows()
 
     def tree_click(self, event):
-        if checkbox_hit(self.tree, event):
-            self.toggle_row(self.tree.identify_row(event.y))
+        item = self.tree.identify_row(event.y)
+        if checkbox_hit(self.tree, event, self.checkbox_inset(self.tree, item)):
+            self.toggle_row(item)
 
     def tree_double_click(self, event):
-        if not checkbox_hit(self.tree, event):
-            self.toggle_row(self.tree.identify_row(event.y))
+        item = self.tree.identify_row(event.y)
+        if not checkbox_hit(self.tree, event, self.checkbox_inset(self.tree, item)):
+            self.toggle_row(item)
         return "break"
 
     def tree_space(self, event):
@@ -1703,6 +1880,10 @@ class BackupApp:
         menu.add_separator()
         menu.add_command(label=T("Failo informacija"), command=self.detail_popup)
         menu.add_command(label=T("Pažymėti / nuimti žymą"), command=lambda: self.toggle_row(item))
+        if self.view_mode == "tree":
+            menu.add_separator()
+            menu.add_command(label=T("Išskleisti visus aplankus"), command=lambda: self.set_all_folders_open(True))
+            menu.add_command(label=T("Suskleisti visus aplankus"), command=lambda: self.set_all_folders_open(False))
         menu.tk_popup(event.x_root, event.y_root)
 
     def focus_search(self, event=None):
@@ -1872,7 +2053,11 @@ class BackupApp:
                 else:
                     conflicts = sum(row.status == "conflict" for row in value.rows)
                     message = self.scan_completion_message or "Skirtumai nustatyti. Pasirinkite failus; veiksmas rodomas paskutiniame stulpelyje."
-                    message += f" Iš indekso: {value.reused_hashes}; perskaityta: {value.verified_hashes}."
+                    message += f" Iš indekso: {value.reused_hashes}; perskaityta: {value.verified_hashes}"
+                    if value.skipped_hashes:
+                        # One-sided files and different sizes need no content comparison.
+                        message += f"; aiškūs skirtumai (neskaityta): {value.skipped_hashes}"
+                    message += "."
                     if conflicts:
                         message += f" Tipo konfliktų: {conflicts}; šie elementai praleidžiami."
                     if value.cache_warning:

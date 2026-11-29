@@ -1,5 +1,31 @@
 # Windows x64 paketo patikros ataskaita
 
+## Versija 2.8.0, paketo leidimas 16 – 2026-11-29
+
+- Nauja funkcija: medžio rodinys (grupavimas pagal aplankus, išskleisti / suskleisti
+  visus, ta pati hierarchija „Išplėsti sąrašą“ lange); būsena „Kopija naujesnė“.
+- Skenuojant nebeperskaitomi failai, kurių skirtumas akivaizdus (tik vienoje pusėje
+  arba skiriasi dydis); jų SHA-256 skaičiuojamas kopijuojant / archyvuojant, o
+  įrašyta kopija perskaitoma ir lyginama. Indeksas išlaikomas esant pavienėms klaidoms.
+- Vektorinės piktogramos pagal ekrano mastelį; neperskaitomas nustatymų failas
+  išsaugomas kaip `settings.corrupt-<data>.json`.
+- `MINIMUM_SELF_TESTS` pakeltas iki 171.
+- Windows 11, Python 3.15 šaltinyje: 171 testas, 3 praleisti, klaidų nėra.
+  Paketas sukurtas `update_portable.py --reuse-launcher` Windows aplinkoje
+  (EXE versijos resursai perrašyti `stamp_version.py`).
+
+## Versija 2.7.0, paketo leidimas 15 – 2026-11-29
+
+- EXE „Properties → Details“ rodo 2.7.0 (anksčiau 2.2.0). Versija imama tik iš
+  `config.APP_VERSION`: `launcher.rc` ir `launcher.manifest` tapo šablonais.
+- Paleidiklio mašininis kodas nepakeistas (2.2.0); `stamp_version.py` per Windows
+  `UpdateResourceW` perrašė tik RT_VERSION ir RT_MANIFEST resursus (po vieną, 1033).
+- `--self-test` slenkstis pakeltas nuo 33 iki 147 testų; `update_portable.py` dabar
+  atnaujina ir `portable_bootstrap.py`. Pataisytas `README_LT.md` → `README.md` kelias.
+- Nauji `tests/test_packaging.py` testai tikrina versijų suderinamumą.
+- Windows 11, Python 3.15 šaltinyje: 152 testai, 3 praleisti. Paketo `--self-test`
+  su perrašytu EXE: 152 testai, 8 praleisti, klaidų nėra.
+
 ## Versija 2.7.0 – 2026-11-25
 
 - Kopijos valymas pašalina tuščius OneDrive katalogus: OneDrive po sinchronizavimo

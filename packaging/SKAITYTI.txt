@@ -14,6 +14,7 @@ BackUpStudio aplanką arba sukurti EXE nuorodą darbalaukyje. Vien EXE perkėlim
 be _internal neveiks. Failų tiesiai iš ZIP nepaleiskite.
 
 Demonstracija.bat atidaro programą su laikinais pavyzdiniais failais.
+Naujausia versija: https://github.com/rilim/BackUp-Studio/releases/latest
 Naudojimo_instrukcija.md aprašo palyginimą, kopijavimą, atkūrimą ir išimtis.
 
 NUSTATYMAI
@@ -33,11 +34,11 @@ gali pateikti įspėjimą arba riboti paleidimą. Apsaugos nustatymų keisti ner
 PATIKRA
 Paketas sukompiliuotas Linux aplinkoje.
 2.7.0 versija naudota ir patikrinta Windows 11 kompiuteryje su OneDrive aplankais.
-Programos versija: 2.7.0 (rodoma sąsajos apačioje).
-Windows aplinkoje iš 147 testų praėjo 144 (Python 3.15); 3 praleisti, nes simbolinėms
-nuorodoms kurti reikia administratoriaus teisių arba testas skirtas kitai sistemai.
-Naudojamas ankstesnis patikrintas EXE paleidiklis; jo failo Properties versija
-gali būti 2.2.0, nors įkeliamas naujas 2.7.0 programos kodas.
+Programos versija: 2.8.0 (rodoma sąsajos apačioje).
+Paketo --self-test Windows 11: 171 testas, 163 praėjo, 8 praleisti – 5 pakavimo
+testai (jų failai į paketą neįtraukiami), 2 simbolinėms nuorodoms reikia
+administratoriaus teisių, 1 skirtas kitai sistemai.
+Ta pati versija rodoma BackUpStudio.exe failo Properties → Details skiltyje.
 LT/EN kalbą ir šviesią / tamsią aplinką galite pasirinkti programos Nustatymuose.
 Pasirinktinė diagnostika Windows terminale, šiame aplanke:
   .\BackUpStudio.exe --self-test

@@ -8,6 +8,9 @@ import traceback
 APP = Path(__file__).resolve().parent
 RUNTIME = APP.parent
 _dll_handles = []
+# Lower bound for --self-test: a missing or partially copied tests folder must
+# not pass silently. Raise it when tests are added (currently 167).
+MINIMUM_SELF_TESTS = 171
 
 
 def configure_runtime():
@@ -34,8 +37,9 @@ def self_test(log_path):
     root.destroy()
     suite = unittest.defaultTestLoader.discover(str(APP / "tests"))
     result = unittest.TextTestRunner(stream=sys.stderr, verbosity=2).run(suite)
-    if not result.wasSuccessful() or result.testsRun < 33:
-        raise RuntimeError("Diagnostikos testai nepraėjo. Žr. startup.log.")
+    if not result.wasSuccessful() or result.testsRun < MINIMUM_SELF_TESTS:
+        raise RuntimeError(f"Diagnostikos testai nepraėjo (įvykdyta {result.testsRun}, "
+                           f"reikia bent {MINIMUM_SELF_TESTS}). Žr. startup.log.")
     sys.stderr.flush()
     ctypes.windll.user32.MessageBoxW(None,
         f"Patikrinta: {result.testsRun} testai. Praleista: {len(result.skipped)}.\n"

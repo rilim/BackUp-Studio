@@ -325,8 +325,14 @@ class BackupBehaviorTests(unittest.TestCase):
         self.assertFalse(list(self.destination.glob(".backup-part-*")))
 
     def test_unreadable_file_prevents_execution(self):
-        self.write(self.source, "a")
-        with patch.object(file_ops, "file_hash", side_effect=PermissionError("cannot read")):
+        blocked = file_ops.io_path(self.write(self.source, "a"))
+        original = Path.open
+        def open_file(path, *args, **kwargs):
+            if file_ops.io_path(path) == blocked:
+                raise PermissionError("cannot read")
+            return original(path, *args, **kwargs)
+        # A new file is not hashed during the scan, but it is still opened.
+        with patch.object(Path, "open", open_file):
             comparison = compare(self.settings)
         self.assertTrue(comparison.errors)
         with self.assertRaises(BackupError):
@@ -396,6 +402,16 @@ class BackupBehaviorTests(unittest.TestCase):
         (self.root / "settings/settings.json").write_text("broken")
         restored, warning = load_settings(self.root / "settings")
         self.assertTrue(warning)
+        self.assertEqual(restored, Settings())
+        # The unreadable file is preserved before defaults can overwrite it.
+        backups = list((self.root / "settings").glob("settings.corrupt-*.json"))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(backups[0].read_text(), "broken")
+        self.assertIn(backups[0].name, warning)
+        load_settings(self.root / "settings")
+        self.assertEqual(len(list((self.root / "settings").glob("settings.corrupt-*.json"))), 2)
+        save_settings(Settings(), self.root / "settings")
+        self.assertEqual(backups[0].read_text(), "broken")
 
     def test_exclusion_normalization_and_escape_rejection(self):
         self.assertEqual(normalize_exclusion(str(self.source / "nested/private"), self.source), "nested/private")

@@ -37,14 +37,16 @@ class PartialScanTests(unittest.TestCase):
         return ops.execute(plan, selected, self.settings, overwrite=overwrite, log_directory=self.root / 'logs')
 
     def hash_block(self, blocked):
-        original = ops.file_hash
-        def hash_file(path, *args):
-            if path in blocked:
+        """Antivirus-style denial: listing works, opening the file for reading fails."""
+        original = Path.open
+        blocked = {io_path(path) for path in blocked}
+        def open_file(path, *args, **kwargs):
+            if io_path(path) in blocked:
                 error = PermissionError('antivirus blocked')
                 error.winerror = 225
                 raise error
-            return original(path, *args)
-        return patch.object(ops, 'file_hash', side_effect=hash_file)
+            return original(path, *args, **kwargs)
+        return patch.object(Path, 'open', open_file)
 
     def test_347_readable_files_copy_3_blocked_files_stay_visible_and_logged(self):
         paths = [self.write(self.source, f'file-{n:03d}') for n in range(350)]

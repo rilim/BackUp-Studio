@@ -17,6 +17,8 @@ EN = {
     "Nurodykite absoliutų aplanko kelią.": "Enter an absolute folder path.",
     "Aplankas paliktas: nepavyko archyvuoti arba pašalinti jo turinio.": "Folder kept: its contents could not be archived or removed.",
     "Išplėsti sąrašą": "Expand list",
+    "▸ Medžio rodinys": "▸ Folder tree", "☰ Sąrašo rodinys": "☰ List view",
+    "Išskleisti visus aplankus": "Expand all folders", "Suskleisti visus aplankus": "Collapse all folders",
     "Failų sąrašas": "File list",
     " • Failų kopijos": " • File backups",
     "Nekopijuojami aplankai": "Excluded folders",
@@ -289,6 +291,7 @@ FRAGMENTS = {
     "Skaitomi aplankai… Rasta: ": "Scanning folders… Found: ",
     "Tikrinamas turinys: ": "Checking contents: ",
     "Iš indekso: ": "From cache: ", "perskaityta: ": "read: ",
+    "aiškūs skirtumai (neskaityta): ": "evident differences (not read): ",
     "Ankstesnių patikrų indeksas nepasiekiamas: ": "Previous scan cache unavailable: ",
     ". Atliekamas pilnas tikrinimas.": ". Running a full scan.",
     "Nepavyko išsaugoti tikrinimo indekso: ": "Could not save the scan cache: ",
@@ -331,6 +334,8 @@ FRAGMENTS = {
     "Šaltinio kelias nėra aplankas: ": "Source path is not a folder: ",
     "Kopijos kelias nėra aplankas: ": "Backup path is not a folder: ",
     ". Reikia bent ": ". At least ",
+    "Nepavyko įkelti nustatymų. Naudojamos pradinės reikšmės. ": "Settings could not be loaded. Defaults are used. ",
+    " Ankstesnis failas išsaugotas: ": " The previous file was kept as: ",
 }
 
 

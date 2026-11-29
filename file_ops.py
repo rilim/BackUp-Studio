@@ -156,6 +156,48 @@ def affected(relative, issue):
             (issue.subtree and name.startswith(prefix + "/")) or prefix.startswith(name + "/"))
 
 
+def parent_paths(name: str):
+    """'a/b/c' -> 'a', 'a/b' (proper ancestors only)."""
+    position = name.find("/")
+    while position != -1:
+        yield name[:position]
+        position = name.find("/", position + 1)
+
+
+class IssueIndex:
+    """Same answers as affected(), without comparing every row with every issue."""
+    def __init__(self, issues):
+        self.issues = list(issues)
+        self.everywhere, self.exact, self.subtree, self.descendant = [], {}, {}, {}
+        for index, issue in enumerate(self.issues):
+            prefix = self._key(issue.relative)
+            if not prefix:
+                self.everywhere.append(index)
+                continue
+            self.exact.setdefault(prefix, []).append(index)
+            if issue.subtree:
+                self.subtree.setdefault(prefix, []).append(index)
+            for parent in parent_paths(prefix):
+                # Parents of a problem path are protected too.
+                self.descendant.setdefault(parent, []).append(index)
+
+    @staticmethod
+    def _key(value):
+        return value.casefold() if os.name == "nt" else value
+
+    def matching(self, relative) -> list[ScanIssue]:
+        name = self._key(relative)
+        found = self.everywhere + self.exact.get(name, []) + self.descendant.get(name, [])
+        for parent in parent_paths(name):
+            found += self.subtree.get(parent, [])
+        return [self.issues[index] for index in sorted(found)]
+
+    def affects(self, relative) -> bool:
+        name = self._key(relative)
+        return bool(self.everywhere or name in self.exact or name in self.descendant
+                    or any(parent in self.subtree for parent in parent_paths(name)))
+
+
 @dataclass
 class Comparison:
     source: Path
@@ -176,6 +218,9 @@ class Comparison:
     verified_hashes: int = 0
     cache_warning: str = ""
     full_scan: bool = False
+    # Files whose difference is evident without reading them (only on one side
+    # or different sizes). Their content is hashed while it is copied/archived.
+    skipped_hashes: int = 0
 
     @property
     def blocked(self):
@@ -266,21 +311,31 @@ def compare(settings: Settings, mode="sync", cancel=None, notify=None,
         except (OSError, sqlite3.Error, TypeError, ValueError) as error:
             cached.clear()
             cache_warning = f"Ankstesnių patikrų indeksas nepasiekiamas: {error}. Atliekamas pilnas tikrinimas."
+    def comparable(root, name, info):
+        # Contents only decide the status of two files with equal sizes.
+        other = (destination_items if root == source else source_items).get(name)
+        return other is not None and other.kind == "file" and other.size == info.size
+
     uncached = []
-    reused = 0
+    reused = skipped = 0
     for item in work:
         root, name, info, items = item
         previous = cached.get((str(root), name))
-        if (previous and previous[0] == _cache_key(info) and isinstance(previous[1], str)
-                and len(previous[1]) == 64 and all(c in "0123456789abcdef" for c in previous[1])):
+        cache_hit = bool(previous and previous[0] == _cache_key(info) and isinstance(previous[1], str)
+                         and len(previous[1]) == 64 and all(c in "0123456789abcdef" for c in previous[1]))
+        if cache_hit or not comparable(root, name, info):
             try:
-                # A cached digest never hides a newly denied or missing file.
+                # Neither a cached digest nor a skipped hash hides a newly denied
+                # or missing file: it is still opened and its first byte read.
                 check_cancel(cancel)
                 with (root / name).open("rb") as stream:
                     stream.read(1)
                 assert_unchanged(root / name, info)
-                items[name] = replace(info, digest=previous[1])
-                reused += 1
+                if cache_hit:
+                    items[name] = replace(info, digest=previous[1])
+                    reused += 1
+                else:
+                    skipped += 1
             except (OSError, BackupError) as error:
                 if isinstance(error, Cancelled):
                     raise
@@ -297,7 +352,7 @@ def compare(settings: Settings, mode="sync", cancel=None, notify=None,
         assert_unchanged(path, info)
         return value
 
-    done = reused
+    done = len(work) - len(uncached)
     if notify:
         notify({"phase": "hash", "done": done, "total": len(work), "path": "", "reused": reused})
     with ThreadPoolExecutor(max_workers=settings.workers) as pool:
@@ -336,20 +391,28 @@ def compare(settings: Settings, mode="sync", cancel=None, notify=None,
         except (OSError, BackupError) as error:
             fatal_errors.append(str(error))
     fatal_errors.extend(issue.message for issue in issues if not issue.relative)
-    if cache_file and not issues and not fatal_errors:
+    # Individual read issues no longer discard the whole index: verified digests
+    # are kept, so one locked file does not force full reads on every scan.
+    if cache_file and not fatal_errors:
         try:
             with closing(_hash_cache(cache_file)) as connection:
                 with connection:
                     if use_cache and cached:
                         current = {(str(root), name) for root, items in ((source, source_items), (destination, destination_items))
                                    for name, info in items.items() if info.kind == "file"}
-                        connection.executemany(
-                            "DELETE FROM file_hashes WHERE root=? AND relative=?", cached.keys() - current)
+                        protected = IssueIndex(issues)
+                        # Keep entries below unreadable folders; they may become readable again.
+                        stale = [key for key in cached.keys() - current if not protected.affects(key[1])]
                         changed = uncached
                     else:
-                        for root in (source, destination):
-                            connection.execute("DELETE FROM file_hashes WHERE root=?", (str(root),))
+                        # A full scan keeps exactly what it verified in this run.
+                        verified = {(str(root), name) for root, name, _, items in work if items[name].digest}
+                        stale = [(str(root), name) for root in (source, destination)
+                                 for (name,) in connection.execute(
+                                     "SELECT relative FROM file_hashes WHERE root=?", (str(root),))
+                                 if (str(root), name) not in verified]
                         changed = work
+                    connection.executemany("DELETE FROM file_hashes WHERE root=? AND relative=?", stale)
                     connection.executemany(
                         "INSERT OR REPLACE INTO file_hashes VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                         ((str(root), name, items[name].size, items[name].mtime_ns, items[name].ctime_ns,
@@ -359,9 +422,10 @@ def compare(settings: Settings, mode="sync", cancel=None, notify=None,
             cache_warning = f"Nepavyko išsaugoti tikrinimo indekso: {error}. Kitą kartą failai bus perskaityti iš naujo."
     rows = []
     names = source_items.keys() | destination_items.keys() | {i.relative for i in issues if i.relative}
+    issue_index = IssueIndex(issues)
     for name in sorted(names, key=str.casefold):
         src, dst = source_items.get(name), destination_items.get(name)
-        problems = [issue.message for issue in issues if affected(name, issue)]
+        problems = [issue.message for issue in issue_index.matching(name)]
         if problems:
             status = "unreadable"
         elif src is None:
@@ -375,14 +439,17 @@ def compare(settings: Settings, mode="sync", cancel=None, notify=None,
         else:
             status = "modified"
         rows.append(Difference(name, status, src, dst, "\n".join(problems)))
-    conflicts = [row.relative for row in rows if row.status == "conflict"]
-    rows = [replace(row, status="conflict") if row.status != "unreadable" and any(row.relative.startswith(prefix + "/") for prefix in conflicts)
-            else row for row in rows]
+    conflicts = {row.relative for row in rows if row.status == "conflict"}
+    if conflicts:
+        rows = [replace(row, status="conflict") if row.status != "unreadable"
+                and any(parent in conflicts for parent in parent_paths(row.relative)) else row for row in rows]
+    messages = [i.message for i in issues]
+    known = set(messages)
     return Comparison(source, destination, source_root, destination_root, exclusions, rows,
-                      [i.message for i in issues] + [e for e in fatal_errors if e not in [i.message for i in issues]],
+                      messages + [e for e in fatal_errors if e not in known],
                       mode, settings.source, settings.destination, issues=issues,
                       fatal_errors=fatal_errors, automatic_exclusions=automatic,
-                      reused_hashes=reused, verified_hashes=len(work)-reused,
+                      reused_hashes=reused, verified_hashes=len(uncached), skipped_hashes=skipped,
                       cache_warning=cache_warning, full_scan=not use_cache)
 
 
@@ -569,8 +636,15 @@ def remove_archived_file(path, expected, validate, attempts, cancel):
                 windows_attributes(path, windows_attributes(path) | 1)
 
 
-def verified_temporary(source: Path, destination: Path, expected: Snapshot, cancel, on_bytes=None) -> Path:
-    """Keep the old destination untouched until a fully verified file exists."""
+def verified_temporary(source: Path, destination: Path, expected: Snapshot, cancel, on_bytes=None) -> tuple[Path, str]:
+    """Keep the old destination untouched until a fully verified file exists.
+
+    Returns the temporary file and the SHA-256 of the bytes read. With a scan
+    digest the content must still match it; without one (an evident difference
+    that was not hashed during the scan) the unchanged identity/size/timestamps
+    before and after reading bind the copy to the scanned file. In both cases
+    the written temporary is read back and must match the bytes read.
+    """
     assert_unchanged(source, expected)
     destination.parent.mkdir(parents=True, exist_ok=True)
     fd, name = tempfile.mkstemp(prefix=".backup-part-", dir=destination.parent)
@@ -590,27 +664,30 @@ def verified_temporary(source: Path, destination: Path, expected: Snapshot, canc
             output.flush()
             os.fsync(output.fileno())
         assert_unchanged(source, expected)
-        if not expected.digest or digest.hexdigest() != expected.digest:
+        actual = digest.hexdigest()
+        if expected.digest and actual != expected.digest:
             raise StaleComparison(f"Po palyginimo pasikeitė failo turinys: {source}")
-        if file_hash(temporary, cancel) != expected.digest:
+        if file_hash(temporary, cancel) != actual:
             raise BackupError(f"Kopijos turinio patikra nepavyko: {destination}")
         shutil.copystat(source, temporary, follow_symlinks=False)
-        return temporary
+        return temporary, actual
     except BaseException:
         remove_temporary(temporary)
         raise
 
 
-def archive_file(source: Path, archive: Path, expected: Snapshot, cancel):
+def archive_file(source: Path, archive: Path, expected: Snapshot, cancel) -> str:
+    """Save a verified copy; return the SHA-256 of the archived bytes."""
     if archive.exists():
         raise BackupError(f"Versijos failas jau egzistuoja: {archive}")
-    temporary = verified_temporary(source, archive, expected, cancel)
+    temporary, digest = verified_temporary(source, archive, expected, cancel)
     try:
         check_cancel(cancel)
         assert_unchanged(source, expected)
         os.replace(temporary, archive)
     finally:
         remove_temporary(temporary)
+    return digest
 
 
 def check_space(requirements: list[tuple[Path, int]]):
@@ -643,8 +720,9 @@ def execute(comparison: Comparison, selected: set[str], settings: Settings, over
     for root, expected in zip(roots, (comparison.source_root, comparison.destination_root)):
         assert_unchanged(root, expected)
     by_name = {row.relative: row for row in comparison.rows}
+    issue_index = IssueIndex(comparison.issues)
     if any(name not in by_name or not eligible(by_name[name], comparison.mode, overwrite)
-           or any(affected(name, issue) for issue in comparison.issues) for name in selected):
+           or issue_index.affects(name) for name in selected):
         raise BackupError("Pasirinktas failas netinka šiam veiksmui. Patikrinkite skirtumus iš naujo.")
     rows = [by_name[name] for name in sorted(selected)]
     if not rows:
@@ -801,25 +879,29 @@ def execute(comparison: Comparison, selected: set[str], settings: Settings, over
                 # A source file created after the scan must never trigger deletion.
                 assert_unchanged(guarded_path(roots[0], row.relative), None)
                 stage, operation_path = "Archyvavimas", archive_paths[row.relative]
-                retry_io(lambda: archive_file(target, checked_archive(row), old, cancel), settings.retries, cancel)
+                archived = retry_io(lambda: archive_file(target, checked_archive(row), old, cancel),
+                                    settings.retries, cancel)
                 stage, operation_path = "Failo šalinimas", target
                 def validate_removal(expected):
                     for root, state in zip(roots, (comparison.source_root, comparison.destination_root)):
                         assert_unchanged(root, state)
                     assert_unchanged(guarded_path(roots[0], row.relative), None)
                     assert_unchanged(guarded_path(target_root, row.relative), expected)
-                remove_archived_file(target, old, validate_removal, settings.retries, cancel)
+                # Deletion is bound to the archived bytes when the scan did not hash the file.
+                remove_archived_file(target, old if old.digest else replace(old, digest=archived),
+                                     validate_removal, settings.retries, cancel)
                 publish(old.size)
             else:
                 stage, operation_path = "Kopijavimas", target
                 incoming_path = guarded_path(incoming_root, row.relative)
-                temporary = retry_io(lambda: verified_temporary(incoming_path, target, incoming, cancel, publish),
-                                     settings.retries, cancel)
+                temporary, _ = retry_io(lambda: verified_temporary(incoming_path, target, incoming, cancel, publish),
+                                        settings.retries, cancel)
                 assert_unchanged(target, old)
                 if old and settings.keep_versions:
                     stage, operation_path = "Archyvavimas", archive_paths[row.relative]
                     retry_io(lambda: archive_file(target, checked_archive(row), old, cancel), settings.retries, cancel)
-                elif old and file_hash(target, cancel) != old.digest:
+                elif old and old.digest and file_hash(target, cancel) != old.digest:
+                    # Without a scan digest (sizes differed) the identity check above applies.
                     raise StaleComparison(f"Po palyginimo pasikeitė paskirties turinys: {target}")
                 check_cancel(cancel)
                 stage, operation_path = "Failo pakeitimas", target
